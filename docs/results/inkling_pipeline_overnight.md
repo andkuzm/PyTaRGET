@@ -408,3 +408,14 @@ commonmark was not repeated again (same machine load; weekly Claude limit at 90%
 
 - **commons-lang** (e2a0789bc9, 2026-11-15; 5 runtime failures, 0 env). Both strict yes; pipeline ACCEPT: 849 vs 3004 output (-72%); calls 5 vs 7; total input 235k vs 353k; fresh 28k vs 57k; work 19k vs 51k. Quality note: the delegate changed test INPUTS much more than solo did (e.g. text length 100 -> MAX-1000; (MAX,0,MAX,64) -> (MAX-100,1,1,64)), moving some tests to a different case; no flag exists for that.
 - **JSON-java** (3dd0ec02f2, 2026-08-20; 3 runtime failures, 0 env). Solo: scorer NO (XMLConfigurationTest, by assertion COUNT: 2 exact-output asserts against the real update's 3 looser ones; by reading, not weaker there, but solo dropped the rejection checks). Pipeline strict yes, 1948 vs 2695 output (-28%), 5 vs 6 calls, total input 246k vs 302k, fresh 34k vs 37k, work 31k vs 44k. The delegate had dropped the rejection checks; the review (older flags) escalated and Claude restored them with names the source still rejects: better tests than solo's.
+- **commons-compress** (1ecd39bc5b, 2026-08-16; 3 compile errors in 1 file; 6 env). All runs strict yes.
+  - Pipeline r1 (frozen c953c81): 2066 vs solo 1429 output (+45%). Tool bug: the old-code check copied the tests AFTER the automatic renames, the old code did not compile, the check was "unavailable", the delegate was not told about the 6 sandbox failures (87 calls, 4.7M input).
+  - POST-FREEZE fix acc6df4 (export the original files from the run's initial commit). r2: check ok (6 found), 1365 output (-4%).
+  - **NEW OPEN GAP:** in both runs the delegate did a bulk replace, partly undid it and left unrequested edits: a test HELPER now throws another exception (TestArchiveGenerator), assertion messages and a comment name the wrong exception, one expected type narrowed. tools/repair printed ACCEPT: the review only compares checks inside test methods. (The delegate's "changed files" list, 29, overstates what differs: 7.)
+
+| project (frozen round) | solo output | pipeline output | change | strict solo / pipeline |
+|---|---|---|---|---|
+| commons-lang | 3004 | 849 | -72% | yes / yes |
+| JSON-java | 2695 | 1948 | -28% | no by count (see above) / yes |
+| commons-compress (first, frozen) | 1429 | 2066 | +45% | yes / yes |
+| commons-compress (after post-freeze fix) | 1429 | 1365 | -4% | yes / yes |
