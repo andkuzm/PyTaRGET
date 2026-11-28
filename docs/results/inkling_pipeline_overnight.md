@@ -398,3 +398,8 @@ Safety: new projects were built and tested only in the sandbox; library download
 | jsoup removal (r6) | 9858 | 6493 | -34% | ESCALATE; old-code check 6 s (12 min 20 s in r1) |
 
 commonmark was not repeated again (same machine load; weekly Claude limit at 90% of 95%).
+
+## 2026-11-28 afternoon: fix for replaced checks, then a FROZEN round on unused libraries
+
+- New review flags: IDENTITY CHECK LOST (fewer same-instance assertions) and CHECKED PROPERTY LOST (a method that still exists in src/main, checked by the old assertions, is used less often by the whole new test method). Pipeline ACCEPT is now blocked by them. One sentence added to the agent task (keep a check of the same kind on an input where it still applies) and to the final-check text.
+- Static replay on 38 saved new-project runs: catches the jackson-core same-instance loss (2 runs) and the jsoup-PI comment-position loss (2 runs), also lost peek checks in commonmark. NOT caught: jsoup-query CssTest#root (the input was changed, not the checks). Pipeline runs: 6 of 21 get a new flag, 4 of them would turn ACCEPT into ESCALATE; solo: 3 of 17 (one false alarm, isInfinite -> exact value: such JDK-like names are now ignored). These cases were used to design the flags, so this is not an independent test of them.

@@ -3,6 +3,8 @@ by their MEANING (assertion kinds and literal values), so that pure renames are 
   ASSERTIONS DROPPED  - fewer assertion statements than before
   FAILURE CHECK LOST  - the old test expected a failure/false/exception (assertFalse, assertThrows, fail(...), expected=...) and the new one expects none
   REMOVED             - the old test has no counterpart any more
+  IDENTITY CHECK LOST - fewer "same instance" assertions than before
+  CHECKED PROPERTY LOST: <methods> - the old assertions checked a method that still exists in the source more often than the new test method uses it
   SANDBOX-ONLY FAILURE EDITED - the test already failed in the agent sandbox on the OLD code (environment) and its code was changed: only what compiling needs is acceptable
   EXPECTED EXCEPTION LOST - the old test expected an exception (expected=, assertThrows, fail ...) and the new one expects no exception at all (an assertFalse does not replace it), or now expects a ClassCastException, which a cast in the test itself can raise
 Use it after the tests pass: it is a cheap way to see where a repair (yours or the delegate's) changed what a test checks. usage: tools/review [file ...]"""
@@ -90,11 +92,37 @@ def setup_code(text):
     return code_only("\n".join(l for i, l in enumerate(lines) if i not in inside and not l.startswith("import ")))
 
 
+IDENTITY = re.compile(r"\b(?:assertSame|assertNotSame|isSameAs|isNotSameAs|sameInstance)\s*\(")
+CALL = re.compile(r"(?:\.|::)(\w+)\b")
+COMMON = {"get", "size", "toString", "equals", "hashCode", "valueOf", "of", "name", "value", "isEmpty", "length", "stream", "next", "first", "add", "put", "contains", "build", "builder", "getClass", "format", "isInfinite", "isNaN", "isFinite", "compare", "compareTo"}
+
+
+def current_declarations(ws):
+    """names declared in src/main as it is now (every module)."""
+    out = set()
+    for f in Path(ws).rglob("*.java"):
+        if "src/main/" in str(f.relative_to(ws)): out |= declared(f.read_text(errors="ignore").split("\n"))
+    return out
+
+
+def replaced_checks(old_body, new_body, now):
+    """a check REPLACED by a weaker one keeps the assertion count, so counting does not see it. Two signs: (1) fewer identity assertions; (2) a method of the project that STILL EXISTS was
+    checked by the old assertions more often than the new method uses it at all (renamed or removed methods are not in `now`, common JDK-like names are ignored)."""
+    old_c, new_c = common.mask_comments_and_strings(old_body), common.mask_comments_and_strings(new_body)
+    flags, lost = [], []
+    if len(IDENTITY.findall(new_c)) < len(IDENTITY.findall(old_c)): flags.append("IDENTITY CHECK LOST")
+    asserted = [m for line in assertion_lines(old_c) for m in CALL.findall(line)]
+    for m in sorted(set(asserted)):
+        if m in now and m not in COMMON and not m.startswith(("assert", "expect")) and len(re.findall(r"(?:\.|::)" + m + r"\b", new_c)) < asserted.count(m): lost.append(m)
+    if lost: flags.append("CHECKED PROPERTY LOST: " + ", ".join(lost[:4]))
+    return flags
+
+
 def main(ws, only):
     ws = Path(ws); cfg = common.load_config(ws); root = cfg["test_roots"][0]
     old_files = {p: git(ws, "show", f"HEAD:{p}") for p in git(ws, "ls-tree", "-r", "--name-only", "HEAD", root).split("\n") if p.endswith(".java")}
     same = changed = removed = 0; shown = []; bodies = {}
-    env = common.env_failing(ws); env_seen = set(); ENV = "SANDBOX-ONLY FAILURE EDITED"
+    env = common.env_failing(ws); env_seen = set(); ENV = "SANDBOX-ONLY FAILURE EDITED"; now = current_declarations(ws)
     for f in sorted((ws / root).rglob("*.java")):
         rel = str(f.relative_to(ws)); new_text = f.read_text(errors="ignore")
         if only and not any(o in rel for o in only): continue
@@ -122,6 +150,7 @@ def main(ws, only):
             if FAILING.search(ob) and not FAILING.search(nb): flags.append("FAILURE CHECK LOST")
             if THROWS.search(ob) and not THROWS.search(nb): flags.append("EXPECTED EXCEPTION LOST")
             elif CAST.search(nb) and not CAST.search(ob): flags.append("EXPECTED EXCEPTION LOST")       # an exception that a cast in the test itself can raise
+            flags += replaced_checks(ob, nb, now)
             bodies[(rel, name + (f" -> {renamed_to}" if renamed_to else ""))] = ob
             shown.append((rel, name + (f" -> {renamed_to}" if renamed_to else ""), flags, oa, na))
     for rel, old_text in sorted(old_files.items()):                    # test files that are gone altogether
