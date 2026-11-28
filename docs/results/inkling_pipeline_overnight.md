@@ -419,3 +419,8 @@ commonmark was not repeated again (same machine load; weekly Claude limit at 90%
 | JSON-java | 2695 | 1948 | -28% | no by count (see above) / yes |
 | commons-compress (first, frozen) | 1429 | 2066 | +45% | yes / yes |
 | commons-compress (after post-freeze fix) | 1429 | 1365 | -4% | yes / yes |
+
+### State at the end of 2026-11-28
+Testing stopped: the home folder reached its file-count limit during preparation of further libraries (4 preparations failed for that reason; no run
+was affected as far as the stored results show). Wording correction: the "10 new projects" of the night are 10 tasks from 7 libraries. Totals over
+the 3 frozen-round tasks, first attempts: solo 7128 vs pipeline 4863 output tokens (-32%).

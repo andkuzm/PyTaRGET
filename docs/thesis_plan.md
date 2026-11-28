@@ -140,3 +140,21 @@ First pilots run and scored: see docs/results/delegation_pilots_report.md. Deleg
 
 ## Status update 2026-11-21 (repo set)
 Four generated rule projects (rename/logic/big/exc) x solo/S4/S1 x 2 valid runs: all succeed; solo is cheapest in strong-arm output tokens and calls on these scripted-repair tasks (docs/results/delegation_repo_set.md). The earlier ledger advantage of delegation came from hand-written logic edits; next test cases with shapes the strong agent cannot script, and real repos.
+
+## Status update 2026-11-28: delegation experiment, where it stands (this file had stopped at 11-21)
+- 11-22..11-27: automation (`tools/repair`, review, rollback), Inkling-2-Mini as prompt model and agent, comparison on 12 DEVELOPMENT repos
+  (about 3 runs per arm): agent pipeline vs solo Claude Sonnet sub-agent: output -63%, calls -42%, total input -55%, fresh input -26%, work -87%.
+- 11-28 night: 10 new TASKS from 7 libraries (jsoup and commonmark gave several tasks; earlier wording "10 new projects" meant tasks). First valid
+  attempts: output -17% summed (pipeline used more on 5 of 10); latest runs after fixes: -43% (1 of 10), not evidence about unseen projects.
+- 11-28 afternoon, version frozen at c953c81 (+ one post-freeze fix acc6df4), 3 unused libraries, one pair each: first attempts output -32%
+  (commons-compress cost more before the fix). Too few for a savings figure.
+- Serious problems found and fixed: a FALSE ACCEPT after a rollback; an agent-sandbox escape that applied to all earlier agent runs (dataset agent
+  evaluations included; network off; a text scan of 514 saved trajectories found no use, it cannot see inside scripts); see
+  docs/results/inkling_pipeline_overnight.md.
+- OPEN, most important: strict pass does not measure test quality. Weaker replacement checks, changed test inputs and edits outside test methods
+  can pass; after ACCEPT the strong agent reads nothing.
+- Caveat for the Inkling agent dataset result: the Java workspaces keep all other tests repaired (not sibling-safe); the Python ones are sibling-safe.
+- Suggested next steps (not started): one rubric for test quality on saved pairs; then 8-10 further unused projects with a frozen version and
+  counting rules fixed in advance. Nothing is running; the thesis is being rewritten separately.
+- Housekeeping: on 11-28 the cluster home folder reached its file-count limit (about 0.8M files belong to the delegation experiment); nothing was
+  deleted. Local repo on the cluster may be behind origin (docs were last pushed from a temporary clone): run `git pull` once files can be created.
