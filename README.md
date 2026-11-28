@@ -98,7 +98,7 @@ To test Instruction-tuned models on java dataset first it is necessary to have a
 
 After the file is created. it should be brought into the form that is necessary for our project, by creating any instance of the Eftt class and running ```eftt_instance.reannotate("Path/to/annotated_java_dataset.json")``` this would create reannotated file named test.json in data_processing/results/model_name/train_fraction folder. this file then should be moved into splits folder, so in the end its location from root folder should be data_processing/results/model_name/train_fraction/splits/test.json
 
-now that we have the annotated java dataset, we can move to evaluation of the Instruction-tuned LLM for this dataset. But before it, right now the program determines whether the passed dataset is that in java language or python by the name of train_fraction parameter, if testing with java code, train_fraction parameter passed with Eftt creation should be "ref" for prompt to be correct, so actual location of the java dataset file should be data_processing/results/model_name/ref/splits/test.json. If for any reason other name is desired, it can be changed by changing if statement in the llm_test.py file on the 48th line to work functionally and also on the 32th line for print about java prompt being used to work correctly.
+now that we have the annotated java dataset, we can move to evaluation of the Instruction-tuned LLM for this dataset. But before it, right now the program determines whether the passed dataset is that in java language or python by the name of train_fraction parameter, if testing with java code, train_fraction parameter passed with Eftt creation should be "ref" for prompt to be correct, so actual location of the java dataset file should be data_processing/results/model_name/ref/splits/test.json. If for any reason other name is desired, it has to be changed in every place that checks for "ref": in llm_test.py the if statement in build_prompt (selects the Java prompt) and the one in __init__ of Tester_llm (only prints that the Java prompt is used), and in encode_tune_test.py the is_java line of get_metrics_llm (selects the Java metrics).
 Then to test The model it is necessary to just run it the same way that it was previously done, i.e.:
 ```
 from data_processing.encode_tune_test import Eftt
@@ -112,10 +112,12 @@ experiment.validate_llm()
 ```
 for qwen model
 
+Note: the BLEU and CodeBLEU printed at the end of this run are computed with the **Python** versions (validate_llm() always passes is_java=False), so they are not the Java scores. Get the Java scores with the steps below.
+
 But codebleu metrics will not work correctly for java target-to-prediction, to solve this problem the way that was used in the referenced project was used for this one, but it requires additional actions, for that - after the desired number of predictions is made it is necessary to:
 1. Create a virtual environment as it was instructed in https://github.com/Ahmadreza-SY/TaRGET/tree/master?tab=readme-ov-file#test-case-repair-data-collection, or use the existing one, if Java dataset encoding process was completed with it.
 2. Install all packages into that environment as it was instructed in the referenced project if new environment was created during first step.
-3. With this environment, again create the same Eftt, that was used to make predictions but with java parameter being True, i.e.:
+3. With this environment, again create the same Eftt that was used to make predictions. The Java versions of BLEU and CodeBLEU are chosen by get_metrics_llm() because train_size is "ref"; the java parameter does not choose them. java=True only makes the constructor skip loading the model's tokenizer, which computing the metrics does not need, i.e.:
 ```
 from data_processing.encode_tune_test import Eftt
 annotated_cases_path = Path("annotated_cases.csv")
@@ -125,7 +127,7 @@ train_size = "ref"
 beam_size = 5
 experiment = Eftt(annotated_cases_path, out_path, model, train_size, beam_size, hftoken="HuggingFace token", batch_size=1, java=True)
 ```
-4. Run with this instance ```experiment.get_metrics_llm()```, when doing so, CodeBLEU metric will take specifics of Java language into account. 
+4. Run with this instance ```experiment.get_metrics_llm()```. Because train_size is "ref", BLEU and CodeBLEU take the specifics of the Java language into account. 
 
 **Reproduction**
 

@@ -78,7 +78,7 @@ experiment.get_metrics_llm()
 1. Produce a Java annotated JSON using the [TaRGET](https://github.com/Ahmadreza-SY/TaRGET) pipeline.
 2. Reannotate it: `eftt_instance.reannotate("path/to/annotated_java_dataset.json")` → produces `test.json`.
 3. Move `test.json` to `data_processing/results/<model>/ref/splits/test.json`.
-4. Create `Eftt` with `train_size="ref"` — the string `"ref"` triggers Java prompting (see `llm_test.py:32,48`).
+4. Create `Eftt` with `train_size="ref"` — the string `"ref"` triggers Java prompting (see `Tester_llm.build_prompt` in `llm_test.py`).
 5. Run `validate_llm()` then, in a TaRGET virtual environment (Java CodeBLEU deps), run `get_metrics_llm()` (Java metrics are chosen because `train_size` is `"ref"`).
 
 ---
@@ -201,7 +201,7 @@ Java CodeBLEU requires the TaRGET virtual environment with its own Java parser d
 - **Commit-based split**: entire commits go to one split (oldest commits train, then validation, then test) to prevent data leakage across train/valid/test.
 - **Hunk prioritization**: `prioritizer.py` uses TF-IDF cosine similarity to select the most relevant diff hunks when the full diff exceeds token budget.
 - **Incremental LLM output**: `validate_llm()` appends predictions as they are produced so interrupted runs can resume without reprocessing.
-- **Java language detection**: controlled by the string value `"ref"` passed as `train_size`: it selects the Java prompt, and in `get_metrics_llm()` the Java BLEU / CodeBLEU (`is_java = "ref" in str(train_size)`). The `java` constructor argument of `Eftt` does NOT choose the metrics; it only changes tokenizer setup in the constructor. (`validate_llm()` always passes `is_java=False` to the tester.)
+- **Java language detection**: controlled by the string value `"ref"` passed as `train_size`: it selects the Java prompt, and in `get_metrics_llm()` the Java BLEU / CodeBLEU (`is_java = "ref" in str(train_size)`). The `java` constructor argument of `Eftt` does NOT choose the metrics; it only changes tokenizer setup in the constructor. `validate_llm()` always passes `is_java=False` to the tester, so the BLEU and CodeBLEU **printed at the end of a Java run use the Python versions**: do not report them; take the Java values from `get_metrics_llm()`.
 
 ## Delegation experiment (added 2026-11-28; the thesis focus since 2026-11-16)
 
