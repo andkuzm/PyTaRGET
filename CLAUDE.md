@@ -79,7 +79,7 @@ experiment.get_metrics_llm()
 2. Reannotate it: `eftt_instance.reannotate("path/to/annotated_java_dataset.json")` → produces `test.json`.
 3. Move `test.json` to `data_processing/results/<model>/ref/splits/test.json`.
 4. Create `Eftt` with `train_size="ref"` — the string `"ref"` triggers Java prompting (see `llm_test.py:32,48`).
-5. Run `validate_llm()` then, in a TaRGET virtual environment (Java CodeBLEU deps), run `get_metrics_llm()` with `java=True`.
+5. Run `validate_llm()` then, in a TaRGET virtual environment (Java CodeBLEU deps), run `get_metrics_llm()` (Java metrics are chosen because `train_size` is `"ref"`).
 
 ---
 
@@ -201,4 +201,8 @@ Java CodeBLEU requires the TaRGET virtual environment with its own Java parser d
 - **Commit-based split**: entire commits go to one split (oldest commits train, then validation, then test) to prevent data leakage across train/valid/test.
 - **Hunk prioritization**: `prioritizer.py` uses TF-IDF cosine similarity to select the most relevant diff hunks when the full diff exceeds token budget.
 - **Incremental LLM output**: `validate_llm()` appends predictions as they are produced so interrupted runs can resume without reprocessing.
-- **Java language detection**: controlled by the string value `"ref"` passed as `train_size`, not by the `java` bool. The `java` bool only switches the CodeBLEU implementation used for metrics.
+- **Java language detection**: controlled by the string value `"ref"` passed as `train_size`: it selects the Java prompt, and in `get_metrics_llm()` the Java BLEU / CodeBLEU (`is_java = "ref" in str(train_size)`). The `java` constructor argument of `Eftt` does NOT choose the metrics; it only changes tokenizer setup in the constructor. (`validate_llm()` always passes `is_java=False` to the tester.)
+
+## Delegation experiment (added 2026-11-28; the thesis focus since 2026-11-16)
+
+Can a strong coding agent save its own usage by delegating test repair to a cheap or local model, with test execution as the verifier? Java/Maven tasks; code in `scripts/delegation/` (`dtools/repair.py` is the one-call pipeline, `dtools/review.py` the check for weakened tests, `new_task.py` sandboxed task preparation, `score_task.py` the scorer) and `scripts/agent/` (local agent delegate and its sandbox). Status and open problems: end of `docs/thesis_plan.md`; results: `docs/results/delegation_*.md`, `docs/results/inkling_pipeline_overnight.md`. A strict pass does not show that the delegated tests are as good as the strong model's own.

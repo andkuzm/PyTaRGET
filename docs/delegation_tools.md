@@ -1,4 +1,7 @@
-# Delegation experiment: material, tools, prompts and how to run a cell (prepared 2026-11-21; nothing of the experiment itself has been run yet except smoke tests)
+# Delegation experiment: material, tools, prompts and how to run a cell (prepared 2026-11-21)
+
+> **Outdated as a status report (note added 2026-11-28).** This describes the setup as of 11-21, before any experiment run. The experiments have since been run and the tools changed (e.g. `tools/repair`, sandboxed new projects). Current status: the end of `docs/thesis_plan.md`; results: `docs/results/delegation_*.md` and `docs/results/inkling_pipeline_overnight.md`. Check details below against the code.
+
 
 Plan and design: `docs/delegation_experiment_plan.md`. State of the experiment: `~/delegation_exp/state.json` (read it first in every session; caps for the usage allowance are in `thresholds`).
 

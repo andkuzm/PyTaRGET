@@ -94,7 +94,7 @@ Complete learning curves (EM / plausible @1 / @5 plain; 1293 / 1342 / 1585 test 
 
 
 ## Status update 2026-11-18: WP2 done, WP5 started
-- WP2 (Java contrast subset, 273 cases without LGPL; 257 with a passing reference): own Java plausibility runner (`data_processing/java_plausibility.py`, validated 66/66 against the authors' published verdicts), results in docs/results/java_contrast273_results.txt and java_contrast273_bleu_codebleu.txt (EM, BLEU, CodeBLEU, plausible@1 per group, weighted). Free models (particle-1 65%, nemotron 62%, ernie 57% weighted plausible@1) beat CodeT5+ published 50.3%; local Qwen3-Coder 40%, gpt-oss-20b 38%. About 75-80% of successes equal the reference (contamination/easy). Caveats in the result files.
+- WP2 (Java contrast subset, 273 cases without LGPL; 257 with a passing reference): own Java plausibility runner (`data_processing/java_plausibility.py`, validated 66/66 against the authors' published verdicts), results in docs/results/java_contrast273_results.txt and java_contrast273_bleu_codebleu.txt (EM, BLEU, CodeBLEU, plausible@1 per group, weighted). Free models (particle-1 65%, nemotron 62%, ernie 57% weighted plausible@1) beat CodeT5+ published 50.3%; local Qwen3-Coder 40%, gpt-oss-20b 38%. (These percentages are RAW pass rates; the stricter CHECKED scores are particle-1 62.7, nemotron 59.5, ernie 55.0, Qwen3-Coder 38.9, gpt-oss-20b 36.1: say which one is quoted.) About 75-80% of successes equal the reference (contamination/easy). Caveats in the result files.
 - WP3 and WP4 are on hold (user decision 2026-11-18); WP5 first step = docs/ablation_plan.md.
 
 ## Status update 2026-11-19: WP5 first results
