@@ -81,7 +81,12 @@ def env_baseline(src, base, req, env, m2, timeout=900):
     """(sorted ids of the tests failing on the OLD code inside the sandbox, status text). Runs before the agent, in its own throw-away copy."""
     ws, out = base / "baseline_ws", base / "baseline_out"
     out.mkdir(parents=True)
-    shutil.copytree(src, ws, symlinks=True, ignore=copy_filter(src))
+    ws.mkdir(parents=True)
+    # the ORIGINAL tests, from the run workspace's initial commit. Until 2026-11-28 the working files were copied: after tools/start had renamed identifiers in the tests, the old code no longer
+    # compiled and the check was "unavailable" (commons-compress).
+    packed = subprocess.run(["git", "archive", "HEAD"], cwd=src, capture_output=True)
+    if packed.returncode or subprocess.run(["tar", "-x", "-C", str(ws)], input=packed.stdout, capture_output=True).returncode:
+        return [], "unavailable: the original files could not be exported from the run workspace"
     ok, error = baseline.reverse_changes(ws)
     if not ok:
         return [], f"unavailable: the source change could not be reversed ({error})"
