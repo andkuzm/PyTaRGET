@@ -9,9 +9,11 @@ SAME MODEL: Qwen3-Coder-30B-A3B (local)
   no agent, + failure output (B)                      35.3%              40.5%              45.1%
   no agent, + definitions (C)                         15.3%              38.3%              36.6%
   no agent, + failure output + definitions (BC)       37.1%              44.0%              47.0%
-  agent, 40 calls                                     46.1%*            47.4% strict / 57.3% relaxed   -
+  agent, 40 calls                                     see (*)           47.4% strict / 57.3% relaxed   -
   agent, 80 calls                                     48.3%             63.4% strict / 70.3% relaxed   -
-  (* paired set of 61 cases judged in both Python agent runs; the 54-case comparison of the first sibling-safe run gave 50.5%)
+  (* The Python column is the 61-case set common to the 80-call agent and the prompt-only runs (set P); the 80-call 48.3% belongs to it. The 40-call run is
+   NOT scored on set P. 40 vs 80 calls is compared on a DIFFERENT 61-case set, judged in both agent runs (set S): 46.1% -> 48.0% (paired +10/-8).
+   P and S share 53 cases and differ in 8 on each side: never compare 46.1 with 48.3. The 54-case comparison of the first sibling-safe run gave 50.5%.)
 
 OTHER MODELS WITHOUT AN AGENT
   model                                          Python (61 cases)   Java (59 cases)     Java (all 257)
@@ -36,15 +38,15 @@ PAID OPEN-WEIGHT MODELS (OpenRouter, one candidate, baseline prompt A -> + failu
   agent, 80 calls (Qwen3-Coder-30B, local)   48.3   63.4 strict / 70.3 relaxed   -             GPU, ~29-43 calls per case
   Spend: 7.87 USD of the 10 USD credit (Kimi 5.5 USD).
   Reading: with the failure output the large Qwen3-Coder matches the local 30B agent on Python (48.4 vs 48.3) and Java-59 strict (66.5 vs 63.4) at a fraction of a cent per case; Kimi-k2.5 and the free particle-1 are the best prompt-only models (Python ~58-60, Java ~72-73), at
-  about the level of the Java relaxed agent (70.3) and above the Python agent; Kimi costs about 50-105x more per case than Qwen3-Coder (50-62x on the B runs). The failure output adds +6 to +31 points for every model.
+  about the level of the Java relaxed agent (70.3) and above the Python agent; Kimi costs about 50-105x more per case than Qwen3-Coder (50-62x on the B runs). Among the models run with it, the failure output improved every one on Python and all but one on Java (+6 to +31 points where it helped); the exception is the local Qwen3-Coder-30B on the 59 Java cases (41.7 -> 40.5, -1.2, paired +2/-3, within noise; on all 257 it gained 6.2).
 
 COST: a prompt-only run is one model call (plus ~160 / ~300 tokens of context for B / BC); the agent used a median of 29 (Java) / 43 (Python) calls and 64 / 79 s per case at the 80-call limit (22 / 33 calls at 40).
 
 READING
 - The agent lifts the same small model by about 30 points on Python (about 13 over the prompt that already holds the failure output) and, on Java, by 19 (strict) to 26 (relaxed) points over Qwen3-Coder with the best prompt (BC, 44.0%); paired relaxed +20/-5.
 - Against the strongest prompt-only setup the picture is mixed: on Java particle-1 with the failure output (B 73.0%, BC 74.5%) is slightly above the 80-call Qwen agent (relaxed 70.3%, paired +8/-11; strict 63.4%, +6/-13); on Python particle-1 with the failure output (57-58%) is above the agent (48.3%).
-- The failure output is worth +20 to +27 points on Python but only +6 to +11 on Java; the definitions add nothing or hurt slightly in both languages, and the failure output alone gives particle-1 its whole Java gain (B 73.5% vs BC 72.7% on 257 cases).
-- The step limit mattered on Java (47.4 -> 63.4 strict) but not on Python (46.1 -> 48.0).
+- The failure output is worth +20 to +27 points on Python but only +6 to +11 on all 257 Java cases (Qwen3-Coder-30B and particle-1; on the 59 agent cases Qwen3-Coder-30B fell 1.2 points); the definitions add nothing or hurt slightly in both languages, and the failure output alone gives particle-1 its whole Java gain (B 73.5% vs BC 72.7% on 257 cases).
+- The step limit mattered on Java (47.4 -> 63.4 strict) but showed no clear change on Python (46.1 -> 48.0, 40 -> 80 calls on set S).
 CAVEATS: the Python first agent run (65.2%) was inflated by already-repaired sibling tests in the workspace, all agent numbers above use sibling-safe workspaces; on Java the other tests of the commit stay repaired (the module has to compile),
-only 4 of 59 cases are clean; the agent gets no marked broken lines while all prompt-only runs do (the lines the reference repair changes); relaxed Java agent columns use the plain pass (workspaces deleted; the checked count equalled it before).
+only 4 of 59 cases are clean; the agent gets no marked broken lines while all prompt-only runs do (the lines the reference repair changes); the relaxed Java agent scores (80 calls 70.3, 42/59; 40 calls 57.3, 35/59) were CHECKED while the final files existed, and the checked count equalled the plain pass; they CANNOT be recalculated now (workspaces deleted). Saved data alone still shows 33 of the 42 (80 calls) and 28 of the 35 (40 calls) as checked through the span control; the rest depended on assertion counts in the deleted files. The report script now falls back to the plain pass for these columns.
 Sources: docs/results/agent_step_limit_results.txt, agent_sibling_safe_results.txt, ablation_qwen_results.txt, java_ablation_results.txt, java_contrast273_results.txt.

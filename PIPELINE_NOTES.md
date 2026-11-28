@@ -15,6 +15,16 @@ Run: `python data_processing/filter_cases.py in.csv out.csv --cap 5 --steps same
 - Environment errors are matched strictly (exception class anchored); `FileNotFoundError` is NOT dropped (135 cases stay, mostly tests of files they create themselves).
 - Not filtered, known limitations: contamination (65% of cases are 2026 commits, 20% from agent/LLM-tooling repos), mirrored cases, local paths in logs, 31% of cases are tests repaired in more than one pair (split by test/repo if that matters).
 
+### Why the mining funnel does not add up to the dataset (checked 2026-11-29)
+The funnel log (`annotated_cases_v2_pr59_funnel.csv`, repeated header rows skipped) counts 11,043 cases; the mined CSV has 16,914. **Do not cite it as the funnel of the dataset.**
+Per repository: 11,043 + 3,384 (27 repos with dataset rows but no funnel cases) + 3,198 (extra dataset rows in 25 repos) - 397 (extra funnel cases in 42 repos) - 314 (32 repos with funnel cases but no dataset rows) = 16,914. 383 of the 450 repos present in both agree exactly; no exact duplicate rows in the CSV.
+Both causes below are **likely, not proven case by case**:
+- Dataset higher (27 + 25 repos, 6,582 rows): `main_repository_miner.py` appends every case to the CSV as soon as it is found, but writes the funnel counters only after the whole
+  search of the repository returns; an interrupted or failed attempt keeps its cases and loses its counters, and a resumed attempt counts only its own part. All 52 repos have an
+  attempt that started without a final stage row (1 of the 383 equal ones, none of the 42). If so, ALL funnel counters (losses too) miss those attempts, not only the cases.
+- Funnel higher (397 + 314): `repository_actions.py` counts a case before it is saved; `extract_and_annotate_code` returns "Error" (failed checkout, or no covered source) and
+  `handle_case` then drops the case without a log line. No "could not be saved" line was found in the 7 mining logs still in `~/slurm`, and the silent path leaves no record per case.
+
 ## Search (repository_search) fixes
 - GitHub ignores the size filter when two size qualifiers are combined (`size:>=A size:<B` returned the unfiltered 183,162 repos for every band): all bands returned the same top repos and the run idled ~12 h per run. Now `size:A..B-1`.
 - Walking up from 0 KB found ~7,600 tiny repos (7,146 without tests, ~10 cases/h); starting at 1000 KB (`SIZE_START=1000`) gave ~160-250 cases/h and 45-55% no-test repos. Most case-producing repos are large (median ~8.5 MB).

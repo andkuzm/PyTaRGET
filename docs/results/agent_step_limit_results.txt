@@ -55,3 +55,9 @@ Split by siblings (other cases of the same repository and repaired commit in the
   no sibling     n= 32 | AGENT 80 calls 14/32 | qwen B 14/32 | qwen BC 14/32 | particle BC 22/32
 
 Reading: the higher limit removes almost all call-limit exits and context errors. On Java it lifts the agent by ~16 points (strict 47.4 -> 63.4, relaxed 57.3 -> 70.3; paired +14/-5 and +11/-4) to the level of the best free prompt-only model (particle-1 66.9%; paired relaxed +11/-10). On Python it makes no measurable difference (46.1 -> 48.0, paired +10/-8): the agent stays below particle-1 with the failure output (57-58%). Rule failures (editing more than the method, other files) fall on Java (25 -> 12) but not on Python (12 -> 12). Samples are small (59-61 cases, ~7 points per group) and the runs are sampled at temperature 0.7, so single differences of a few cases are noise.
+
+Note (2026-11-29): the relaxed 80-call result (70.3, 42/59) was checked when it was produced (the script as committed with this table read the final files of the 80-call
+workspaces, which existed then). It cannot be recalculated now: the workspaces were deleted. From saved data alone, 33 of the 42 passes are still shown as checked by the
+span control; the other 9 depended on assertion counts in the deleted files.
+The Python comparison of 40 vs 80 calls is 46.1 -> 48.0 on the 61 cases judged in both agent runs. The 48.3 in the 80-call table against the prompt-only columns is on a
+different set of 61 cases (53 shared): do not compare it with 46.1.
