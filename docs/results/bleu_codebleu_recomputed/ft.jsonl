@@ -20,3 +20,5 @@
 {"folder": "eval_results_perproject_trainfrac/80/codet5p/0.8", "part": "ft", "cases": 1293, "BLEU": 42.56, "CodeBLEU": 49.21, "EM": 18.02, "EM_norm": 18.02, "old": {"cases": 1293, "BLEU": 42.91, "CodeBLEU": 49.23, "EM": 18.02}}
 {"folder": "eval_results_perproject_trainfrac/80/plbart/0.8", "part": "ft", "cases": 1342, "BLEU": 45.26, "CodeBLEU": 50.63, "EM": 7.75, "EM_norm": 7.82, "old": {"cases": 1342, "BLEU": 50.85, "CodeBLEU": 52.0, "EM": 7.75}}
 {"folder": "eval_results_perproject_trainfrac_v2/20/plbart/0.8", "part": "ft", "cases": 1342, "BLEU": 41.28, "CodeBLEU": 46.74, "EM": 3.13, "EM_norm": 3.87, "old": {"cases": 1342, "BLEU": 48.7, "CodeBLEU": 48.57, "EM": 3.13}}
+{"folder": "eval_results_perproject_trainfrac_v2/20/codegen/0.8", "part": "ft", "cases": 1585, "BLEU": 35.49, "CodeBLEU": 41.93, "EM": 9.78, "EM_norm": 9.84, "old": {"cases": 1585, "BLEU": 35.49, "CodeBLEU": 41.92, "EM": 9.78}}
+{"folder": "eval_results_perproject_trainfrac_v2/20/codet5p/0.8", "part": "ft", "cases": 1293, "BLEU": 40.46, "CodeBLEU": 43.14, "EM": 9.44, "EM_norm": 9.67, "old": {"cases": 1293, "BLEU": 40.46, "CodeBLEU": 43.1, "EM": 9.44}}

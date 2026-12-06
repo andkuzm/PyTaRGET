@@ -162,3 +162,12 @@ Subsets keep the newest commits of every project; total shares 27-28% (floor, ev
 | PLBART | 5.07 | 6.71 | 8.72 | 7.75 | 7.82 | plausible @1/@5 plain: 1.48/7.22, 2.96/7.22, 3.13/8.36, 1.65/8.01, 3.06/7.60 |
 | CodeGen | 8.77 | 11.29 | 11.17 | 11.80 | 12.81 | plausible @1/@5 plain: 2.26/15.62, 5.74/15.77, 7.92/16.75, 7.40/16.68, 7.85/17.52 |
 Hyper-parameters (CodeT5+, full set): the paper's lr 1e-5 / 4 epochs / early stop 1 with batch 1 gives EM 17.79 (baseline 18.87), with batch 8 it collapses (EM 4.33); the epoch-5 checkpoint equals the epoch-2 one (EM 18.95). The baseline (lr 5e-5, batch 8, early stop 3) is kept.
+
+### 20% point, version 2 (2026-12-06): a true 20%
+The "20%" point above is really 27-28% because every project keeps its newest commit (floor). Version 2 drops the projects that have NO validation or test case first (most commits first; `select_recent_per_project(..., protected=...)`, `make_trainfrac_dirs --drop-train-only`), then trims the rest as before. For CodeT5+ this leaves 245 of 458 projects (1,723 cases, 342 commits, exactly 20.0%); the 40/60/80% subsets would also lose the 213 train-only projects (about 13.6% of the cases), so only the 20% point was rerun, as one job per model (`slurm/trainfrac20_v2.sbatch`, H200, jobs 4330240-4330242, output `~/eval_results_perproject_trainfrac_v2/20/<model>/0.8/`). Same test sets (1293 / 1342 / 1585 cases), fixed BLEU, seed 1234, one run each:
+| model | train cases / projects | EM | BLEU | CodeBLEU | old 28% point (EM / BLEU / CodeBLEU) |
+|---|---|---|---|---|---|
+| CodeT5+ | 1,723 / 245 | 9.44 | 40.46 | 43.14 | 9.67 / 40.64 / 43.36 |
+| PLBART | 1,768 / 249 | 3.13 | 41.28 | 46.74 | 5.07 / 42.02 / 47.47 |
+| CodeGen | 2,050 / 259 | 9.78 | 35.49 | 41.93 | 8.77 / 47.57 / 52.54 |
+In `docs/results/trainfrac_curve.json` it is the key "20% (v2)"; plausibility was not run for it (yet). The v2 point has fewer projects than the 40-100% points (458-471), so a curve through it mixes two selection rules: say so when quoting it. CodeGen's BLEU drop (-12 points) is unexplained (single run). PLBART's `metrics.json` held pre-fix BLEU/CodeBLEU (48.7 / 48.57); it now holds the fixed values and the old ones as `*_before_fix`.

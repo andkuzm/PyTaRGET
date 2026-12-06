@@ -80,6 +80,19 @@
     "candidate_timeouts": 0
    }
   },
+  "20% (v2)": {
+   "train_cases": 1723,
+   "train_share": 0.2,
+   "train_projects": 245,
+   "test_cases": 1293,
+   "EM": 9.44,
+   "BLEU": 40.46,
+   "CodeBLEU": 43.14,
+   "plausibility": {
+    "done": 0,
+    "total": 1293
+   }
+  },
   "100%": {
    "train_cases": 8613,
    "train_share": 1.0,
@@ -182,6 +195,19 @@
     "candidate_timeouts": 2
    }
   },
+  "20% (v2)": {
+   "train_cases": 1768,
+   "train_share": 0.2,
+   "train_projects": 249,
+   "test_cases": 1342,
+   "EM": 3.13,
+   "BLEU": 41.28,
+   "CodeBLEU": 46.74,
+   "plausibility": {
+    "done": 0,
+    "total": 1342
+   }
+  },
   "100%": {
    "train_cases": 8840,
    "train_share": 1.0,
@@ -282,6 +308,19 @@
     "not_discriminating": 514,
     "span_unparseable": 447,
     "candidate_timeouts": 4
+   }
+  },
+  "20% (v2)": {
+   "train_cases": 2050,
+   "train_share": 0.2,
+   "train_projects": 259,
+   "test_cases": 1585,
+   "EM": 9.78,
+   "BLEU": 35.49,
+   "CodeBLEU": 41.93,
+   "plausibility": {
+    "done": 0,
+    "total": 1585
    }
   },
   "100%": {

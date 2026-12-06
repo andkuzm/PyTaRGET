@@ -33,6 +33,11 @@ for model in ("codet5p", "plbart", "codegen"):
         m = json.load(open(d / "metrics.json")); info = json.load(open(d / "trainfrac.json"))
         rows[f"{frac}%"] = {"train_cases": info["cases_kept"], "train_share": info["share_kept"], "test_cases": m["cases"], "EM": m["EM"], "BLEU": fixed(d, m)[0],
                             "CodeBLEU": fixed(d, m)[1], "plausibility": plaus(LAY / f"{model}_f{frac}" / "0.8" / "plausibility_v3.json", m["cases"])}
+    d = H / "eval_results_perproject_trainfrac_v2" / "20" / model / "0.8"          # 20% v2: projects without validation/test cases dropped first (train_fraction.py)
+    if (d / "metrics.json").exists():
+        m = json.load(open(d / "metrics.json")); info = json.load(open(d / "trainfrac.json"))
+        rows["20% (v2)"] = {"train_cases": info["cases_kept"], "train_share": info["share_kept"], "train_projects": info["projects_kept"], "test_cases": m["cases"], "EM": m["EM"],
+                            "BLEU": fixed(d, m)[0], "CodeBLEU": fixed(d, m)[1], "plausibility": plaus(H / "eval_trainfrac_plaus_v2" / f"{model}_f20" / "0.8" / "plausibility_v3.json", m["cases"])}
     m = json.load(open(FULL / model / "0.8" / "metrics.json"))
     st = json.load(open(FULL / model / "0.8" / "training_stats.json"))
     rows["100%"] = {"train_cases": st["train_set_size"], "train_share": 1.0, "test_cases": m["cases"], "EM": m["EM"], "BLEU": fixed(FULL / model / "0.8", m)[0], "CodeBLEU": fixed(FULL / model / "0.8", m)[1],

@@ -30,6 +30,8 @@ Fix: `data_processing/{CodeBLEU,jCodeBLEU}/bleu.py` lost `Fraction(..., _normali
 | eval_results_perproject_trainfrac/80/codet5p/0.8 | 1293 | 42.56 | 42.91 | -0.35 | 49.21 | 49.23 | -0.02 | 18.02 | 18.02 |
 | eval_results_perproject_trainfrac/80/plbart/0.8 | 1342 | 45.26 | 50.85 | -5.59 | 50.63 | 52.00 | -1.37 | 7.75 | 7.75 |
 | eval_results_perproject_trainfrac_v2/20/plbart/0.8 | 1342 | 41.28 | 48.70 | -7.42 | 46.74 | 48.57 | -1.83 | 3.13 | 3.13 |
+| eval_results_perproject_trainfrac_v2/20/codegen/0.8 | 1585 | 35.49 | 35.49 | +0.00 | 41.93 | 41.92 | +0.01 | 9.78 | 9.78 |
+| eval_results_perproject_trainfrac_v2/20/codet5p/0.8 | 1293 | 40.46 | 40.46 | +0.00 | 43.14 | 43.10 | +0.04 | 9.44 | 9.44 |
 
 ## Python LLM and agent folders (candidate = first matching answer, else the first)
 
