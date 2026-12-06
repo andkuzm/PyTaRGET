@@ -170,4 +170,10 @@ The "20%" point above is really 27-28% because every project keeps its newest co
 | CodeT5+ | 1,723 / 245 | 9.44 | 40.46 | 43.14 | 9.67 / 40.64 / 43.36 |
 | PLBART | 1,768 / 249 | 3.13 | 41.28 | 46.74 | 5.07 / 42.02 / 47.47 |
 | CodeGen | 2,050 / 259 | 9.78 | 35.49 | 41.93 | 8.77 / 47.57 / 52.54 |
-In `docs/results/trainfrac_curve.json` it is the key "20% (v2)"; plausibility was not run for it (yet). The v2 point has fewer projects than the 40-100% points (458-471), so a curve through it mixes two selection rules: say so when quoting it. CodeGen's BLEU drop (-12 points) is unexplained (single run). PLBART's `metrics.json` held pre-fix BLEU/CodeBLEU (48.7 / 48.57); it now holds the fixed values and the old ones as `*_before_fix`.
+Plausibility of the v2 20% runs (scored 2026-12-06, all 4,220 cases, top 5, span control; summaries in `docs/results/plausibility_v3_summaries.json` keys `trainfrac_v2_20/<model>`, curve in `docs/results/trainfrac_curve.json` key "20% (v2)"):
+| model | evaluated | plain @1 / @5 | checked @1 / @5 | old 28% point, plain @1 / @5 |
+|---|---|---|---|---|
+| CodeT5+ | 1,097 | 8.93 / 11.76 | 8.39 / 11.12 | 6.88 / 11.23 |
+| PLBART | 1,142 | 2.10 / 8.14 | 1.75 / 6.22 | 1.48 / 7.22 |
+| CodeGen | 1,320 | 3.64 / 19.09 | 2.80 / 16.52 | 2.26 / 15.62 |
+The true 20% runs are on par with the old 28% runs in plausibility (slightly higher), single runs, noise about +-1 point. The v2 point has fewer projects than the 40-100% points (458-471), so a curve through it mixes two selection rules: say so when quoting it. CodeGen's BLEU drop (-12 points) is unexplained (single run). PLBART's `metrics.json` held pre-fix BLEU/CodeBLEU (48.7 / 48.57); it now holds the fixed values and the old ones as `*_before_fix`.

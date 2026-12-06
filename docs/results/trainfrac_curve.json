@@ -89,8 +89,16 @@
    "BLEU": 40.46,
    "CodeBLEU": 43.14,
    "plausibility": {
-    "done": 0,
-    "total": 1293
+    "done": 1293,
+    "total": 1293,
+    "evaluated": 1097,
+    "plausible@1": 8.93,
+    "plausible@k": 11.76,
+    "plausible@1_checked": 8.39,
+    "plausible@k_checked": 11.12,
+    "not_discriminating": 448,
+    "span_unparseable": 343,
+    "candidate_timeouts": 0
    }
   },
   "100%": {
@@ -204,8 +212,16 @@
    "BLEU": 41.28,
    "CodeBLEU": 46.74,
    "plausibility": {
-    "done": 0,
-    "total": 1342
+    "done": 1342,
+    "total": 1342,
+    "evaluated": 1142,
+    "plausible@1": 2.1,
+    "plausible@k": 8.14,
+    "plausible@1_checked": 1.75,
+    "plausible@k_checked": 6.22,
+    "not_discriminating": 461,
+    "span_unparseable": 366,
+    "candidate_timeouts": 0
    }
   },
   "100%": {
@@ -319,8 +335,16 @@
    "BLEU": 35.49,
    "CodeBLEU": 41.93,
    "plausibility": {
-    "done": 0,
-    "total": 1585
+    "done": 1585,
+    "total": 1585,
+    "evaluated": 1320,
+    "plausible@1": 3.64,
+    "plausible@k": 19.09,
+    "plausible@1_checked": 2.8,
+    "plausible@k_checked": 16.52,
+    "not_discriminating": 513,
+    "span_unparseable": 444,
+    "candidate_timeouts": 1
    }
   },
   "100%": {
