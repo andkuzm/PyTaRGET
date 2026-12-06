@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-H = Path.home(); EXP = H / "delegation_exp"; T = Path("/tmp/claude-253910/-gpfs-helios-home-kandrei/55172aa0-a22c-4000-9663-4dc4dbc73303/tasks")
+H = Path.home(); EXP = H / "delegation_exp"; T = Path(__import__("os").environ.get("AGENT_TASKS_DIR", "/tmp/claude-253910/-gpfs-helios-home-kandrei-PyTaRGET/55f270ef-b935-4697-8206-9c697f897f80/tasks"))   # the session's sub-agent transcripts (set AGENT_TASKS_DIR in another session)
 PY = str(H / "venv3.12/bin/python"); D = H / "PyTaRGET/scripts/delegation"
 amap_f, res_f = EXP / "agent_map.json", EXP / "batch_results.json"
 amap = json.loads(amap_f.read_text()) if amap_f.exists() else {}; res = json.loads(res_f.read_text()) if res_f.exists() else {}

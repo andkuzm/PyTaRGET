@@ -57,7 +57,7 @@ def go(d, offline=True, tests=None, timeout=900):
     seen = set()
     while True:                                      # the test provider is only asked for when tests run: fetch what the offline run names as missing, then run again
         rc, log = common.mvn(d, tests, offline=offline, timeout=timeout)
-        need = [c for c in re.findall(r"artifact ([\w.-]+:[\w.-]+:(?:jar|pom):[\w.-]+) has not been downloaded", log) if c not in seen]
+        need = [c for c in re.findall(r"artifact ([\w.-]+:[\w.-]+:(?:jar|pom):[\w.-]+) has not been downloaded", log) + re.findall(r"\n\[ERROR\]\s+\d+\) ([\w.-]+:[\w.-]+:(?:jar|pom):[\w.-]+)\s*\n", log) if c not in seen]   # 2nd form: "Missing: 1) group:artifact:jar:ver" (surefire provider)
         if not (offline and rc and need) or len(seen) > 25: break
         seen.add(need[0]); g, art, kind_, ver = need[0].split(":"); print("fetching missing library", art, ver, "->", fetch_artifact(f"{g}:{art}:{ver}"), flush=True)
     kind, data = common.result_of(d, rc, log)

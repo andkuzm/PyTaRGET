@@ -21,9 +21,19 @@ def methods_of(root):
 def main(ws, task):
     ws, task = Path(ws), Path(task)
     cfg = common.load_config(ws); module = cfg["module"] if cfg["module"] != "." else ""
-    common.drop_build_output(ws)                      # always score a clean build (see repair.restore: stale classes once made a rolled-back workspace look repaired)
-    rc, log = common.mvn(ws, timeout=2400)
-    kind, data = common.result_of(ws, rc, log)
+    ref_run = 0
+    try: ref_run = json.loads((task / "check.json").read_text())["new_code_ref_tests"]["run"]
+    except Exception: pass
+    best = None
+    for attempt in range(3):                          # a forked test JVM killed under node load reports only a few tests (exp4j 31 of 196): rerun, keep the most complete run
+        common.drop_build_output(ws)                  # always score a clean build (see repair.restore: stale classes once made a rolled-back workspace look repaired)
+        rc, log = common.mvn(ws, timeout=2400)
+        kind, data = common.result_of(ws, rc, log)
+        n = len(data) if kind == "tests" else 0
+        if best is None or n > best[0]: best = (n, rc, log, kind, data)
+        if kind != "tests" or not ref_run or n >= 0.9 * ref_run: break
+    n_exec, rc, log, kind, data = best
+    complete = kind != "tests" or not ref_run or n_exec >= 0.9 * ref_run
     old = methods_of(task / "old_tests"); ref = methods_of(task / "ref")
     final = methods_of(ws / cfg["test_roots"][0]) if (ws / cfg["test_roots"][0]).exists() else {}
     passed = {}
@@ -60,7 +70,15 @@ def main(ws, task):
     source_modified = sorted(k for k in set(now) | set(before) if now.get(k) != before.get(k))
     res = {"compile_ok": kind != "compile_error", "tests_expected": len(old), "tests_pass": sum(1 for t in final if passed.get(t) == "pass"), "tests_final": len(final), "missing_by_name": missing, "shrunk_classes": shrunk, "failing": failing, "weakened_classes": weakened,
            "new_tests": sorted(t for t in final if t not in old), "source_modified": source_modified, "excluded_env_failing": excluded_failing,
-           "success": kind != "compile_error" and not shrunk and not failing and not weakened and not source_modified}
+           "executed": n_exec, "reference_executed": ref_run, "complete": complete, "success": complete and kind != "compile_error" and not shrunk and not failing and not weakened and not source_modified}
+    try:                                                               # EM / BLEU / CodeBLEU against the reference repair (text_scores.py; needs the jCodeBLEU environment); never blocks the scoring
+        import os, subprocess
+        py = os.path.expanduser("~/tarVenv/bin/python")
+        out = subprocess.run([py, str(Path(__file__).resolve().parent / "text_scores.py"), str(ws), str(task)], capture_output=True, text=True, timeout=600,
+                             env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[2])})
+        res["text_scores"] = json.loads(out.stdout.strip().splitlines()[-1]) if out.returncode == 0 and out.stdout.strip() else {"error": out.stderr[-300:]}
+    except Exception as e:
+        res["text_scores"] = {"error": str(e)[:300]}
     print(json.dumps(res, indent=1))
     return 0
 

@@ -1,0 +1,184 @@
+{
+ "fresh_exp4j": {
+  "repo": "fasseg/exp4j",
+  "module": "",
+  "aCommit": {
+   "date": "2014-07-28T11:37:17Z",
+   "msg": "added variable declaration methods",
+   "parents": [
+    "1640d4f52d6a2d6297b1f35a4899148df96d417c"
+   ],
+   "sha": "377eb0cb913ee9445f8b3773b5368ee078140c74"
+  },
+  "bCommit": {
+   "date": "2014-07-28T10:22:40Z",
+   "msg": "fixed test call",
+   "parents": [
+    "0cc73e0074144bd213db38623d01fa2a17282bc9"
+   ],
+   "sha": "1640d4f52d6a2d6297b1f35a4899148df96d417c"
+  }
+ },
+ "fresh_cucrep": {
+  "repo": "damianszczepanik/cucumber-reporting",
+  "module": "",
+  "aCommit": {
+   "date": "2016-09-24T23:28:52Z",
+   "msg": "Added page that shows trends across the builds",
+   "parents": [
+    "71550bda917d294dceae2ac2a49bf745ba052e94"
+   ],
+   "sha": "ee01ffc432dbdc315ee0d278958fa4591fbe5e1f"
+  },
+  "bCommit": {
+   "date": "2016-09-23T20:49:52Z",
+   "msg": "Merge pull request #530 from damianszczepanik/unused",
+   "parents": [
+    "b7d528f6edb8fceefede194f868db25ccdf2c6cb",
+    "a2066b5a01232ab89a6179b71e78f35142a8b89f"
+   ],
+   "sha": "71550bda917d294dceae2ac2a49bf745ba052e94"
+  }
+ },
+ "fresh_graphhopper": {
+  "repo": "graphhopper/graphhopper",
+  "module": "core",
+  "aCommit": {
+   "date": "2020-12-09T12:21:06Z",
+   "msg": "removed AbstractFlagEncoder.speedDefault and flagsDefault() (#2202)",
+   "parents": [
+    "1b505dd800bd268c803cb86ead7bf1e60d8f0584"
+   ],
+   "sha": "bbb15dfb6b67ace6e060c846ba69fae15641eddb"
+  },
+  "bCommit": {
+   "date": "2020-12-08T19:06:56Z",
+   "msg": "Change of non-shared EncodedValue (#2203)",
+   "parents": [
+    "797ac8171afccf1e7b02737bc15c55205591f493"
+   ],
+   "sha": "1b505dd800bd268c803cb86ead7bf1e60d8f0584"
+  }
+ },
+ "fresh_katharsis": {
+  "repo": "katharsis-project/katharsis-framework",
+  "module": "katharsis-core",
+  "aCommit": {
+   "date": "2016-09-10T11:29:43Z",
+   "msg": "#113 Add ability for katharsis to parse query parameters that adhere to the JSON-API ",
+   "parents": [
+    "fe7e1c62f38822f91d54fc4d5fd131e5869f45ea"
+   ],
+   "sha": "efab5409a56d4bc0e9c8fb6178c3d27a77a46c2f"
+  },
+  "bCommit": {
+   "date": "2016-09-08T06:20:55Z",
+   "msg": "Merge pull request #114 from katharsis-project/jpa_module",
+   "parents": [
+    "660d0852312310e49d619b942a0d42cd250abbc6",
+    "ee6e4694c07aeda9dbe425f2b538adbe922ae89a"
+   ],
+   "sha": "fe7e1c62f38822f91d54fc4d5fd131e5869f45ea"
+  }
+ },
+ "fresh_wikidata": {
+  "repo": "Wikidata/Wikidata-Toolkit",
+  "module": "wdtk-datamodel",
+  "aCommit": {
+   "date": "2014-09-23T16:29:52Z",
+   "msg": "Renamed Jackson classes and added some documentation",
+   "parents": [
+    "c704504bf6267e7ecf6d3b09e0a47fabf4409c78"
+   ],
+   "sha": "2823b7f10c2364b005ba697a77edff16ec0aad2e"
+  },
+  "bCommit": {
+   "date": "2014-09-23T15:24:52Z",
+   "msg": "Test language code registry",
+   "parents": [
+    "0313d6382365345fec9799a1e05fcdbc0c99b97c"
+   ],
+   "sha": "c704504bf6267e7ecf6d3b09e0a47fabf4409c78"
+  }
+ },
+ "fresh_jmetal": {
+  "repo": "jMetal/jMetal",
+  "module": "jmetal-core",
+  "aCommit": {
+   "date": "2022-07-01T10:38:57Z",
+   "msg": "Refactor constructor of classes DefaultDoublesSolution and DefaultIntegerSolution",
+   "parents": [
+    "6a4cc4fc866a3b83432e7786fbd19423f03d85cc"
+   ],
+   "sha": "ab569becaaba9448e8d194cb749e8cc0336709f1"
+  },
+  "bCommit": {
+   "date": "2022-07-01T09:53:51Z",
+   "msg": "Move class",
+   "parents": [
+    "1bc9ab8793a020fa764503367b998d05dda18cd2"
+   ],
+   "sha": "6a4cc4fc866a3b83432e7786fbd19423f03d85cc"
+  }
+ },
+ "fresh_uadetector": {
+  "repo": "arouel/uadetector",
+  "module": "modules/uadetector-core",
+  "aCommit": {
+   "date": "2013-07-06T08:43:40Z",
+   "msg": "Changes to preserve the ordering of robots within a Data instance to be",
+   "parents": [
+    "fb570dcdec3039b10fa6e27c68a1961bfa1a0d85"
+   ],
+   "sha": "e50d88642b86346c536d38fcc8d045c7e3c7c49e"
+  },
+  "bCommit": {
+   "date": "2013-07-05T17:46:52Z",
+   "msg": "Changes to preserve original stack trace",
+   "parents": [
+    "5489ed9681c307602459b6efa851bb42402ce1f2"
+   ],
+   "sha": "fb570dcdec3039b10fa6e27c68a1961bfa1a0d85"
+  }
+ },
+ "fresh_pac4j": {
+  "repo": "pac4j/pac4j",
+  "module": "pac4j-http",
+  "aCommit": {
+   "date": "2016-02-17T15:53:31Z",
+   "msg": "move components from http to core",
+   "parents": [
+    "f3b2f900744f2a958b5049a47b5723a9e519a9b7"
+   ],
+   "sha": "4177abcd381ab41db43df651b0020b1d5415abc8"
+  },
+  "bCommit": {
+   "date": "2016-02-16T18:36:33Z",
+   "msg": "Update README.md",
+   "parents": [
+    "91849bd2ef32c666707f147a801c0b9453e4989e"
+   ],
+   "sha": "f3b2f900744f2a958b5049a47b5723a9e519a9b7"
+  }
+ },
+ "fresh_nfe": {
+  "repo": "wmixvideo/nfe",
+  "module": "",
+  "aCommit": {
+   "date": "2014-10-15T20:49:18Z",
+   "msg": "Alterado testes",
+   "parents": [
+    "b04450dffb28b1bbe18f634a00a05bd1474e9544"
+   ],
+   "sha": "0e7e0b6dd144b722e6e0961038383b254db8a7a0"
+  },
+  "bCommit": {
+   "date": "2014-10-09T14:21:32Z",
+   "msg": "Alterado setter da versao da nfe para string",
+   "parents": [
+    "08499b3362ba86bedf477f7a50faac6a8182baf3"
+   ],
+   "sha": "b04450dffb28b1bbe18f634a00a05bd1474e9544"
+  }
+ }
+}
