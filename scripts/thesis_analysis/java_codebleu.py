@@ -3,7 +3,7 @@ predictions) on the same cases as a reference. Run in the TaRGET-compatible envi
   PYTHONPATH=. ~/tarVenv/bin/python -I scripts/thesis_analysis/java_codebleu.py   (-I ignores PYTHONPATH: use plain `python` with PYTHONPATH set)
 Two variants: 'as is' (whitespace tokens, like the pipeline) and 'retok' (both sides split into identifiers/numbers/single symbols, so the spacing
 style of an answer does not matter)."""
-import json, re, sys
+import json, os, re, sys
 from pathlib import Path
 from data_processing.jCodeBLEU.bleu import corpus_bleu
 from data_processing.jCodeBLEU.code_bleu import calc_code_bleu
@@ -23,6 +23,7 @@ def score(targets, preds):
     return 100 * b, 100 * calc_code_bleu([targets], preds, lang="java")
 def report(name, pairs):          # pairs: {index300: (target, pred)}
     out = {}
+    jsonl = os.environ.get("BLEU_JSONL")      # optional: also write one JSON line per model and variant (the fixed BLEU of 2026-12-06)
     for variant, f in (("as is", lambda s: s), ("retok", retok)):
         res = {}
         for g in ("solved_at_1", "not_solved_at_1", "all"):
@@ -31,6 +32,11 @@ def report(name, pairs):          # pairs: {index300: (target, pred)}
         w = lambda k: (pop["solved_at_1"] * res["solved_at_1"][k] + pop["not_solved_at_1"] * res["not_solved_at_1"][k]) / (pop["solved_at_1"] + pop["not_solved_at_1"])
         print(f"{name:22s} {variant:6s} BLEU solved {res['solved_at_1'][0]:5.1f} unsolved {res['not_solved_at_1'][0]:5.1f} weighted {w(0):5.1f} | "
               f"CodeBLEU solved {res['solved_at_1'][1]:5.1f} unsolved {res['not_solved_at_1'][1]:5.1f} weighted {w(1):5.1f}", flush=True)
+        if jsonl:
+            with open(jsonl, "a") as fh:
+                fh.write(json.dumps({"part": "java", "folder": name, "variant": variant, "cases": len(pairs),
+                                     "BLEU": {g: round(res[g][0], 2) for g in res} | {"weighted": round(w(0), 2)},
+                                     "CodeBLEU": {g: round(res[g][1], 2) for g in res} | {"weighted": round(w(1), 2)}}) + "\n")
 for name, (p, sp) in SRC.items():
     d = json.load(open(p / "test_predictions.json")); pairs = {}
     for k in d["ID"]:

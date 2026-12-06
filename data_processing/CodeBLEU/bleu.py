@@ -11,7 +11,31 @@
 
 import math
 import sys
-from fractions import Fraction
+from fractions import Fraction as _Fraction
+import sys
+
+
+class Fraction(_Fraction):
+    """Fraction with the `_normalize=False` argument of the original NLTK code, which Python >= 3.12 removed (same approach as nltk 3.9). Corpus-level BLEU adds up the
+    numerators and denominators of the per-sentence precisions; with REDUCED fractions (2/4 -> 1/2) it scored too low (published TaRGet predictions: 66.8 instead of 80.0)."""
+
+    def __new__(cls, numerator=0, denominator=None, _normalize=False):
+        if sys.version_info >= (3, 12):
+            self = super().__new__(cls, numerator, denominator)
+        else:
+            self = super().__new__(cls, numerator, denominator, _normalize=_normalize)
+        self._normalize = _normalize
+        self._original_numerator = numerator
+        self._original_denominator = denominator
+        return self
+
+    @property
+    def numerator(self):
+        return super().numerator if self._normalize else self._original_numerator
+
+    @property
+    def denominator(self):
+        return super().denominator if self._normalize else self._original_denominator
 import warnings
 from collections import Counter
 
@@ -177,7 +201,7 @@ def corpus_bleu(
 
     # Collects the various precision values for the different ngram orders.
     p_n = [
-        Fraction(p_numerators[i], p_denominators[i])
+        Fraction(p_numerators[i], p_denominators[i], _normalize=False)
         for i, _ in enumerate(weights, start=1)
     ]
 
@@ -297,7 +321,7 @@ def modified_precision(references, hypothesis, n):
     # Usually this happens when the ngram order is > len(reference).
     denominator = max(1, sum(counts.values()))
 
-    return Fraction(numerator, denominator)
+    return Fraction(numerator, denominator, _normalize=False)
 
 
 def closest_ref_length(references, hyp_len):
@@ -492,7 +516,7 @@ class SmoothingFunction:
         skip-bigram statistics. In ACL04.
         """
         return [
-            Fraction(p_i.numerator + 1, p_i.denominator + 1) #, _normalize=False
+            Fraction(p_i.numerator + 1, p_i.denominator + 1, _normalize=False)
             for p_i in p_n
         ]
 
