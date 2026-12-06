@@ -49,17 +49,9 @@ def _kept_count(projects, share):
     return sum(sum(size for size, _ in commits[_dropped_commits([s for s, _ in commits], share):]) for commits in projects)
 
 
-def select_recent_per_project(ds, fraction):
-    """
-    ds: DataFrame with the columns repository_name, broken_hash and (optional) broken_date, one row per training case, in any order.
-    Returns the sorted list of row POSITIONS (0..len(ds)-1) to keep.
-    """
-    if not 0 < fraction <= 1:
-        raise ValueError(f"fraction must be in (0, 1], got {fraction}")
-    if fraction == 1:
-        return list(range(len(ds)))
-    projects = _projects(ds)
-    target = fraction * len(ds)
+def _trim_drops(ds, projects, target):
+    """Per project: how many of its oldest commits to drop so that the kept total is as close as possible to target
+    (the per-project share is calibrated by bisection, the projects between two neighbouring shares are switched one by one)."""
     sizes = [[s_ for s_, _ in commits] for commits in projects]
     # the kept total grows with the per-project share g (a step function): find the two neighbouring shares with a total below
     # and at/above the target
@@ -87,8 +79,42 @@ def select_recent_per_project(ds, fraction):
     drops = list(drops_low)
     for i in flippable[:best_flips]:
         drops[i] = drops_high[i]
+    return drops
+
+
+def select_recent_per_project(ds, fraction, protected=None):
+    """
+    ds: DataFrame with the columns repository_name, broken_hash and (optional) broken_date, one row per training case, in any order.
+    protected: optional set of repository names that must stay seen at training time (the projects that have validation or test
+    cases). With it the selection works in two steps: (1) projects NOT in `protected` (they appear only in the training set) are
+    dropped whole, those with the MOST commits first (ties: more cases, then a hash of the name), so that as many projects as
+    possible remain even if their average number of cases falls; a project is dropped only if that brings the total closer to the
+    request; (2) if the total is still above the request after all of them could be dropped, the remaining projects lose their
+    oldest commits as without `protected` (every one keeps at least its newest commit).
+    Returns the sorted list of row POSITIONS (0..len(ds)-1) to keep.
+    """
+    if not 0 < fraction <= 1:
+        raise ValueError(f"fraction must be in (0, 1], got {fraction}")
+    if fraction == 1:
+        return list(range(len(ds)))
+    projects = _projects(ds)
+    target = fraction * len(ds)
+    active = list(range(len(projects)))
+    if protected is not None:
+        names = [i_name(ds, projects, i) for i in active]
+        cases = [sum(size for size, _ in projects[i]) for i in active]
+        order = sorted((i for i in active if names[i] not in protected),
+                       key=lambda i: (-len(projects[i]), -cases[i], hashlib.md5(str(names[i]).encode()).hexdigest()))
+        total, dropped = len(ds), set()
+        for i in order:
+            if abs(total - cases[i] - target) < abs(total - target):
+                total -= cases[i]
+                dropped.add(i)
+        active = [i for i in active if i not in dropped]
+    sub = [projects[i] for i in active]
+    drops = _trim_drops(ds, sub, target)
     keep = []
-    for commits, drop in zip(projects, drops):
+    for commits, drop in zip(sub, drops):
         for _, positions in commits[drop:]:
             keep.extend(positions)
     return sorted(keep)

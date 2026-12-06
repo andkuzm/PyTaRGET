@@ -155,3 +155,36 @@ def test_misaligned_pickle_and_split_file_are_refused(tmp_path):
     pickle.dump(FakeDataset([{"i": 0}]), open(base / "train.pkl", "wb"))
     with pytest.raises(SystemExit):
         build(tmp_path / "src", tmp_path / "out", "plbart", [0.5])
+
+
+class TestProtectedProjects:
+    """Projects that appear only in the training set are dropped whole (most commits first); test/valid projects stay seen."""
+    PROJECTS = {"seen1/x": [2] * 5, "seen2/x": [3, 3], "only_many/x": [1] * 8, "only_few/x": [2, 2], "only_one/x": [4]}
+    SEEN = {"seen1/x", "seen2/x"}
+
+    def kept(self, fraction):
+        ds = project_frame(self.PROJECTS)
+        return ds, ds.iloc[select_recent_per_project(ds, fraction, protected=self.SEEN)]
+
+    def test_the_project_with_most_commits_is_dropped_first(self):
+        ds = project_frame(self.PROJECTS)                      # 10 + 6 + 8 + 4 + 4 = 32 cases
+        kept = ds.iloc[select_recent_per_project(ds, 24 / 32, protected=self.SEEN)]
+        assert len(kept) == 24
+        assert "only_many/x" not in set(kept["repository_name"])                       # 8 commits, dropped whole
+        assert {"only_few/x", "only_one/x"} <= set(kept["repository_name"])           # fewer commits: still there (diversity)
+
+    def test_seen_projects_never_disappear_and_unseen_ones_go_before_any_trimming(self):
+        ds, kept = self.kept(0.45)
+        assert self.SEEN <= set(kept["repository_name"])
+        assert not (set(kept["repository_name"]) - self.SEEN)                          # all train-only projects dropped
+        for repo in self.SEEN:                                                          # only then the oldest commits are trimmed
+            assert len(kept[kept["repository_name"] == repo]) >= 1
+
+    def test_without_protected_nothing_changes(self):
+        ds = project_frame(self.PROJECTS)
+        assert select_recent_per_project(ds, 0.4) == select_recent_per_project(ds, 0.4, protected=None)
+
+    def test_nested_subsets(self):
+        ds = project_frame(self.PROJECTS)
+        sets = [set(select_recent_per_project(ds, f, protected=self.SEEN)) for f in (0.2, 0.4, 0.6, 0.8, 1.0)]
+        assert all(small <= large for small, large in zip(sets, sets[1:]))

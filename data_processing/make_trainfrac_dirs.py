@@ -38,6 +38,18 @@ def read_meta(train_json):
     return pd.DataFrame(rows)
 
 
+def read_repositories(json_path):
+    """The set of repository names of a splits/*.json file (one case per line inside [ ... ])."""
+    names = set()
+    with open(json_path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip().rstrip(",")
+            if line in ("", "[", "]"):
+                continue
+            names.add(json.loads(line).get("repository_name"))
+    return names
+
+
 def link(target, name):
     name = Path(name)
     name.parent.mkdir(parents=True, exist_ok=True)
@@ -46,7 +58,7 @@ def link(target, name):
     name.symlink_to(Path(target).resolve())
 
 
-def build(src, out, model, fractions, train_size="0.8"):
+def build(src, out, model, fractions, train_size="0.8", drop_train_only=False):
     base = Path(src) / model / train_size
     meta = read_meta(base / "splits" / "train.json")
     with open(base / "train.pkl", "rb") as f:
@@ -54,9 +66,11 @@ def build(src, out, model, fractions, train_size="0.8"):
     if len(dataset.data) != len(meta):
         raise SystemExit(f"{model}: train.pkl has {len(dataset.data)} items but splits/train.json has {len(meta)} cases; "
                          "they must be aligned (re-encode or check the run)")
+    # drop_train_only: projects without validation or test cases are dropped whole first (most commits first), see train_fraction.py
+    protected = (read_repositories(base / "splits" / "test.json") | read_repositories(base / "splits" / "valid.json")) if drop_train_only else None
     report = {}
     for fraction in fractions:
-        kept = select_recent_per_project(meta, fraction)
+        kept = select_recent_per_project(meta, fraction, protected=protected)
         sub = copy.copy(dataset)
         sub.data = [dataset.data[i] for i in kept]
         target = Path(out) / str(int(round(fraction * 100))) / model / train_size
@@ -85,9 +99,11 @@ def main():
     ap.add_argument("--models", nargs="+", default=["codet5p", "plbart", "codegen"])
     ap.add_argument("--fractions", nargs="+", type=float, default=[0.2, 0.4, 0.6, 0.8])
     ap.add_argument("--train-size", default="0.8", help="name of the experiment folder of the full run")
+    ap.add_argument("--drop-train-only", action="store_true",
+                    help="drop projects that have no validation or test case first (most commits first) before trimming the others")
     args = ap.parse_args()
     for model in args.models:
-        build(args.src, args.out, model, args.fractions, args.train_size)
+        build(args.src, args.out, model, args.fractions, args.train_size, args.drop_train_only)
 
 
 if __name__ == "__main__":
