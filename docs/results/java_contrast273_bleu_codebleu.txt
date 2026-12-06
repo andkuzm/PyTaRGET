@@ -15,4 +15,4 @@ nemotron-3-ultra       retok  BLEU solved  93.0 unsolved  72.3 weighted  82.8 | 
 CodeT5+ (published)    as is  BLEU solved  93.3 unsolved  59.6 weighted  76.6 | CodeBLEU solved  93.3 unsolved  59.8 weighted  76.7
 CodeT5+ (published)    retok  BLEU solved  95.0 unsolved  62.7 weighted  79.0 | CodeBLEU solved  94.2 unsolved  59.8 weighted  77.2
 
-Exact match: see scripts/thesis_analysis/java_em.py (python -I).
+Exact match: docs/results/java_contrast273_em.txt (scripts/thesis_analysis/java_em.py, python3 -I).

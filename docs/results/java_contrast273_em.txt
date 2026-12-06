@@ -1,0 +1,21 @@
+Java contrast subset (273 cases; 257 with a passing reference), rank 1, exact match - 2026-12-06. EM = the first answer equals the reference repair apart from whitespace (the models answer raw code, the reference is compared as raw code). 'solved' / 'unsolved' = solved / not solved at rank 1 by CodeT5+ (published), weighted with the population sizes 3468 / 3385 as in java_contrast273_results.txt. CodeT5+ (published, ref.) = the authors' rank-1 candidate on the same cases with the same comparison (their group definition makes its solved group 100% by construction for plausibility, not for EM). Script: scripts/thesis_analysis/java_em.py (python3 -I).
+
+== EM (whitespace-insensitive) vs reference raw code, all 273 (273 cases)
+qwen3coder                 solved 76/136  55.9%  unsolved 12/137   8.8%  weighted  32.6%  all 88/273 32.2%
+gpt-oss-20b                solved 68/136  50.0%  unsolved 12/137   8.8%  weighted  29.6%  all 80/273 29.3%
+ernie-5.5-flash            solved 103/136  75.7%  unsolved 22/137  16.1%  weighted  46.3%  all 125/273 45.8%
+particle-1                 solved 105/136  77.2%  unsolved 31/137  22.6%  weighted  50.2%  all 136/273 49.8%
+nemotron-3-ultra           solved 103/136  75.7%  unsolved 35/137  25.5%  weighted  50.9%  all 138/273 50.5%
+inkling low                solved 105/136  77.2%  unsolved 31/137  22.6%  weighted  50.2%  all 136/273 49.8%
+inkling medium             solved 104/136  76.5%  unsolved 26/137  19.0%  weighted  48.1%  all 130/273 47.6%
+CodeT5+ (published, ref.)  solved 110/136  80.9%  unsolved 1/137   0.7%  weighted  41.3%  all 111/273 40.7%
+
+== EM (whitespace-insensitive) vs reference raw code, reference passes here (257 cases)
+qwen3coder                 solved 70/128  54.7%  unsolved 11/129   8.5%  weighted  31.9%  all 81/257 31.5%
+gpt-oss-20b                solved 65/128  50.8%  unsolved 11/129   8.5%  weighted  29.9%  all 76/257 29.6%
+ernie-5.5-flash            solved 97/128  75.8%  unsolved 20/129  15.5%  weighted  46.0%  all 117/257 45.5%
+particle-1                 solved 98/128  76.6%  unsolved 28/129  21.7%  weighted  49.5%  all 126/257 49.0%
+nemotron-3-ultra           solved 96/128  75.0%  unsolved 32/129  24.8%  weighted  50.2%  all 128/257 49.8%
+inkling low                solved 97/128  75.8%  unsolved 28/129  21.7%  weighted  49.1%  all 125/257 48.6%
+inkling medium             solved 96/128  75.0%  unsolved 24/129  18.6%  weighted  47.1%  all 120/257 46.7%
+CodeT5+ (published, ref.)  solved 102/128  79.7%  unsolved 1/129   0.8%  weighted  40.7%  all 103/257 40.1%

@@ -13,6 +13,6 @@ head = ["Java contrast273: BLEU / CodeBLEU (jCodeBLEU, tarVenv), rank 1, per gro
         "'as is' = whitespace tokens like the pipeline; 'retok' = both sides split into identifiers/symbols (spacing-independent). CodeT5+ = authors' published rank-1 predictions on the same cases.",
         "Script: scripts/thesis_analysis/java_codebleu.py (run: BLEU_JSONL=docs/results/bleu_codebleu_recomputed/java.jsonl PYTHONPATH=. ~/tarVenv/bin/python scripts/thesis_analysis/java_codebleu.py from ~/PyTaRGET), "
         "written by scripts/thesis_analysis/write_java_bleu_docs.py", ""]
-(R / "java_contrast273_bleu_codebleu.txt").write_text("\n".join(head + [line(r) for r in main] + ["", "Exact match: see scripts/thesis_analysis/java_em.py (python -I)."]) + "\n")
+(R / "java_contrast273_bleu_codebleu.txt").write_text("\n".join(head + [line(r) for r in main] + ["", "Exact match: docs/results/java_contrast273_em.txt (scripts/thesis_analysis/java_em.py, python3 -I)."]) + "\n")
 (R / "java_contrast273_bleu_codebleu_inkling.txt").write_text("\n".join(["Java contrast273 with Inkling-2-Mini added (all models in one run) - " + fix, ""] + [line(r) for r in rows]) + "\n")
 print(len(main), len(rows))
