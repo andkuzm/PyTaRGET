@@ -13,7 +13,8 @@
 
 ## Our corresponding numbers (Python, PyTaRGET, eval_results/, 2026-11-09)
 - Test cases 1556 / 1604 / 1886 (CodeT5+ / PLBART / CodeGen); beam 20.
-- Best-of-20 EM / BLEU / CodeBLEU: CodeT5+ 11.95 / 44.59 / 50.53, PLBART 4.93 / 46.57 / 51.64 (after the decode fix), CodeGen 8.43 / 48.15 / 52.28.
+- Best-of-20 EM / BLEU / CodeBLEU: CodeT5+ 11.95 / 44.05 / 50.40, PLBART 4.93 / 44.81 / 51.21 (after the decode fix), CodeGen 8.43 / 46.82 / 51.94 (BLEU/CodeBLEU recomputed 2026-12-06 with the fixed BLEU; first stored: 44.59 / 50.53, 46.57 / 51.64, 48.15 / 52.28).
+- Metric check (2026-12-06): our `Tester.compute_scores`, with CodeBLEU switched to Java, on the authors' published CodeT5+ predictions (40 beams) gives BLEU 79.98 / CodeBLEU 79.36 / EM 66.08 against the paper's 80.0 / 79.3 / 66.1 (`docs/results/published_topk_scores.txt`: first 20 beams EM 60.86, BLEU 79.11, CodeBLEU 78.47). Before the fix of `bleu.py` (lost `_normalize=False` on Python 3.12) the same data scored BLEU 66.8.
 - Plausibility, top-5 candidates executed, over evaluated cases (1410 / 1456 / 1697): PR@5 19.6 / 7.3 / 16.6; PR@1 11.35 / 1.24 / 6.54. Over ALL test cases (a case whose unmodified test fails counts as 0): 17.7 / 6.7 / 15.0.
   Same cases for all models (1321): PR@5 19.91 / 7.65 / 16.65.
 - On the evaluated cases: EM top-1 5.7 / 0.5 / 2.3; EM@5 9.7 / 2.2 / 5.8; EM@20 11.8 / 4.3 / 8.3. PR@5 without an exact-match candidate among the top 5: 9.9 / 5.2 / 10.8.

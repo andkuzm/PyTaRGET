@@ -8,6 +8,14 @@ OUT = H / "eval_results_perproject_trainfrac"
 LAY = H / "eval_trainfrac_plaus"
 FULL = H / "eval_results_perproject"
 curve = {}
+# BLEU / CodeBLEU: the values of metrics.json come from the buggy BLEU (before 2026-12-06); use the recomputed ones (recompute_bleu_codebleu.py ft) when the folder is in the file
+RECOMP = {}
+_rc = Path("docs/results/bleu_codebleu_recomputed/ft.jsonl")
+if _rc.exists():
+    RECOMP = {r["folder"]: r for r in map(json.loads, open(_rc)) if "BLEU" in r}
+def fixed(folder, m):
+    r = RECOMP.get(str(folder).replace(str(H) + "/", ""))
+    return (r["BLEU"], r["CodeBLEU"]) if r else (m["BLEU"], m["CodeBLEU"])
 def plaus(path, total):
     if not path.exists():
         return {"done": 0, "total": total}
@@ -23,11 +31,11 @@ for model in ("codet5p", "plbart", "codegen"):
         if not (d / "metrics.json").exists():
             continue
         m = json.load(open(d / "metrics.json")); info = json.load(open(d / "trainfrac.json"))
-        rows[f"{frac}%"] = {"train_cases": info["cases_kept"], "train_share": info["share_kept"], "test_cases": m["cases"], "EM": m["EM"], "BLEU": m["BLEU"],
-                            "CodeBLEU": m["CodeBLEU"], "plausibility": plaus(LAY / f"{model}_f{frac}" / "0.8" / "plausibility_v3.json", m["cases"])}
+        rows[f"{frac}%"] = {"train_cases": info["cases_kept"], "train_share": info["share_kept"], "test_cases": m["cases"], "EM": m["EM"], "BLEU": fixed(d, m)[0],
+                            "CodeBLEU": fixed(d, m)[1], "plausibility": plaus(LAY / f"{model}_f{frac}" / "0.8" / "plausibility_v3.json", m["cases"])}
     m = json.load(open(FULL / model / "0.8" / "metrics.json"))
     st = json.load(open(FULL / model / "0.8" / "training_stats.json"))
-    rows["100%"] = {"train_cases": st["train_set_size"], "train_share": 1.0, "test_cases": m["cases"], "EM": m["EM"], "BLEU": m["BLEU"], "CodeBLEU": m["CodeBLEU"],
+    rows["100%"] = {"train_cases": st["train_set_size"], "train_share": 1.0, "test_cases": m["cases"], "EM": m["EM"], "BLEU": fixed(FULL / model / "0.8", m)[0], "CodeBLEU": fixed(FULL / model / "0.8", m)[1],
                     "plausibility": plaus(FULL / model / "0.8" / "plausibility_v3.json", m["cases"])}
     curve[model] = rows
 json.dump(curve, open("docs/results/trainfrac_curve.json", "w"), indent=1)
