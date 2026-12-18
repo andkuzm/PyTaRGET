@@ -10,9 +10,10 @@ The repository covers everything from raw data to the numbers in the thesis:
 | **1. Mining** | finds broken → repaired Python tests in the history of GitHub projects | `repository_search/run_bands.py`, `repository_search/GitHubSearch.py` |
 | **2. Filtering** | removes near-duplicate and non-repair cases (16,914 → 14,090) | `data_processing/filter_cases.py` |
 | **3. Fine-tuning** | CodeT5+, PLBART, CodeGen on a commit-based split | `slurm/run_stage.py` |
-| **4. Prompting** | local models (vLLM) and OpenRouter models, with and without extra context | `data_processing/vllm_run.py`, `data_processing/openrouter_run.py` |
-| **5. Evaluation** | EM, BLEU, CodeBLEU and *plausible repair* (the repaired test is executed) | `data_processing/plausibility_test.py`, `data_processing/java_plausibility.py` |
-| **6. Agents and delegation** | agentic repair in a sandbox; a strong model delegating test repair to a cheaper one | `scripts/agent/`, `scripts/delegation/` |
+| **4. Prompting** | local models (vLLM) and OpenRouter models, with and without extra context | `data_processing/vllm_run.py`, `data_processing/openrouter_run.py`, `data_processing/context_ablation.py` |
+| **5. Evaluation** | EM, BLEU, CodeBLEU and *plausible repair* (the repaired test is executed), Python and Java | `data_processing/plausibility_test.py`, `data_processing/java_plausibility.py` |
+| **6. Agents** | a model with a shell repairs the test in an offline sandbox | `scripts/agent/` |
+| **7. Delegation** | a strong model hands test repair to a cheaper local model and checks it by running the tests | `scripts/delegation/` |
 
 **Step-by-step instructions for every experiment are in [`docs/REPRODUCE.md`](docs/REPRODUCE.md).** This page is the short version.
 Numbers and their provenance are in [`PIPELINE_NOTES.md`](PIPELINE_NOTES.md) and `docs/results/` (every result file names the script that produced it).
@@ -44,9 +45,9 @@ python -m pytest -q --ignore=tests/test_find_repaired_cases_integration.py
 
 The ignored file runs the miner on real repositories (about 12 minutes, needs network).
 
-## The pipeline in six commands
+## The pipeline
 
-Set a few variables once. `$CSV` is the filtered dataset; `$OUT` receives all fine-tuning results.
+Set a few variables once. `$CSV` is the filtered dataset; `$OUT` receives the fine-tuning results.
 
 ```bash
 export GITHUB_TOKEN=$(gh auth token)      # public read access is enough; never commit it
@@ -54,7 +55,9 @@ export CSV=$HOME/filtered_cases.csv
 export OUT=$HOME/eval_results_perproject
 ```
 
-**1. Mine** (hours to days; resumable; stop cleanly with Ctrl-C or `kill -INT`):
+### 1. Mine
+
+Hours to days; resumable; stop cleanly with Ctrl-C or `kill -INT`. To mine the same repositories as the thesis, add `--replay data/mining_start_points.txt` (see "The dataset").
 
 ```bash
 cd ~ && PYTARGET_VERSION=v2 PYTARGET_REQUIRE_SOURCE_CHANGE=1 PYTARGET_ENV_FAILURE_LIMIT=10 PYTARGET_FILE_FAILURE_LIMIT=3 PYTARGET_MAX_PAIRS=100 \
@@ -62,35 +65,97 @@ cd ~ && PYTARGET_VERSION=v2 PYTARGET_REQUIRE_SOURCE_CHANGE=1 PYTARGET_ENV_FAILUR
 # -> annotated_cases_<name>_<revision>.csv (the mined cases; called mined_cases.csv below), processed_repositories_<name>_<revision>.txt and a _funnel.csv, in the current directory
 ```
 
-**2. Filter** (streams the file, never changes the input):
+### 2. Filter
+
+Streams the file and never changes the input.
 
 ```bash
 python data_processing/filter_cases.py ~/mined_cases.csv $CSV --cap 5 --steps same_pair_error_change_cap,environment_errors,non_repairs
 ```
 
-**3. Fine-tune and test one model** (encode → train → test; `slurm/run_stage.py` is a plain Python script, it only lives in that folder):
+### 3. Fine-tune and test (CodeT5+, PLBART, CodeGen)
+
+Encode → train → test; `slurm/run_stage.py` is a plain Python script, it only lives in that folder. Each stage can be started again after an interruption.
 
 ```bash
-SPLIT_MODE=per_project python slurm/run_stage.py encode --model codet5p
-SPLIT_MODE=per_project python slurm/run_stage.py train  --model codet5p
-SPLIT_MODE=per_project python slurm/run_stage.py test   --model codet5p     # writes test_predictions.json and metrics.json (BLEU, CodeBLEU, EM)
+export SPLIT_MODE=per_project             # the TaRGet paper's split; `global` takes the oldest commits of the whole dataset
+for stage in encode train test; do python slurm/run_stage.py $stage --model codet5p; done    # also plbart, codegen
+# -> $OUT/codet5p/0.8/{splits/, checkpoint-best/, test_predictions.json (20 candidates per case), metrics.json (BLEU, CodeBLEU, EM)}
 ```
 
-**4. Check whether the repairs pass** (clones each project, swaps each candidate into the real test, runs `pytest`):
+### 4. Prompt a model
+
+The prompt holds the broken test, the lines broken by the source change and the most relevant hunks of the source diff. Local models run with vLLM (a separate environment, see `docs/REPRODUCE.md` section 1), hosted models through OpenRouter.
+`--split-dir` is a directory with `splits/test.json`; the output directory gets `test_predictions.json`.
 
 ```bash
-python -m data_processing.plausibility_test --results $OUT --models codet5p plbart codegen --workdir /tmp/plausibility \
-    --workers 4 --k 5 --span-control --out-name plausibility_v3.json
+# local: 5 candidates per case
+python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_llm/qwen3coder --n 5
+python -m data_processing.vllm_run --model openai/gpt-oss-20b --reasoning-effort low --reindent --max-new-tokens 2048 --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_llm/gptoss20b --n 5
+
+# OpenRouter, free models (about 15 requests per minute)
+python -m data_processing.openrouter_run --model particle-ai/particle-1:free --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_or/particle1 --n 1 --workers 3 --requests-per-minute 15 --sample 300 --seed 7
+# OpenRouter, paid models: explicit consent, the price (USD per 1M tokens) and a spending cap are required
+python -m data_processing.openrouter_run --model qwen/qwen3-coder --allow-paid --price-in 0.30 --price-out 1.00 --max-cost 2.0 --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_paid/q3c --n 1 --workers 4
 ```
 
-**5. Prompt a model instead of fine-tuning** (local with vLLM, or through OpenRouter):
+Extra context in the prompt, tested one source at a time: **B** the pytest output of the broken test, **C** definitions of the symbols in the broken lines, **BC** both. Build the context once, then pass it to either runner:
 
 ```bash
-python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir $OUT/codet5p/0.8 --out-dir $HOME/eval_llm/qwen3coder --n 5
-python -m data_processing.openrouter_run --model particle-ai/particle-1:free --split-dir $OUT/codet5p/0.8 --out-dir $HOME/eval_or/particle1 --sample 300 --seed 7 --n 1
+python -m data_processing.context_ablation build --split-dir $OUT/codet5p/0.8 --out ~/context.json --workdir /tmp/ablation       # clones the projects partially, a few minutes
+python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_llm/qwen3coder_B --n 1 --context-variant B --context-file ~/context.json
 ```
 
-**6. Java (TaRBench) for comparison**: plausibility with Maven and the Java CodeBLEU, see `docs/REPRODUCE.md` section 10.
+To compare models on a few hundred cases that contain both easy and hard ones, `data_processing/build_contrast_subset.py` (Python) and `build_java_contrast_subset.py` (Java) draw a *contrast subset*: half the cases that at least one reference model solved, half that none solved. Scores on it are weighted by the real group sizes (`docs/REPRODUCE.md`, section 7).
+
+### 5. Evaluate
+
+Fine-tuning writes BLEU, CodeBLEU and EM to `metrics.json` (best of the 20 candidates, as in the TaRGet paper). Whether a repair *works* is measured by running it: the project is cloned at the repaired commit, the
+unmodified repaired test must pass (the control), then each candidate is swapped into the test and run with `pytest`; `--span-control` also runs the test with the repaired lines replaced by `pass`, so a test that passes anyway is not counted as a repair.
+
+```bash
+# fine-tuned models: reads $OUT/<model>/0.8/
+python -m data_processing.plausibility_test --results $OUT --models codet5p plbart codegen --workdir /tmp/plausibility --workers 4 --k 5 --span-control --out-name plausibility_v3.json
+# any prediction file (prompted models, agents)
+python -m data_processing.plausibility_test <dir>/splits/test.json <dir>/test_predictions.json --workdir /tmp/plaus --k 5 --workers 4 --span-control --out result.json
+python -m data_processing.plausibility_report --results $OUT          # plausible@1 / @5 / @k per model
+```
+
+Java (TaRBench): `python -m data_processing.java_plausibility --split-dir <dir> --predictions <dir>/test_predictions.json --out result.json --workdir /tmp/jplaus` runs Maven; Java BLEU and CodeBLEU need their own environment
+(`scripts/thesis_analysis/java_codebleu.py`, `docs/REPRODUCE.md` sections 1 and 10).
+
+### 6. Agents
+
+mini-SWE-agent (a bash-only agent) with a local model repairs one test per workspace. A workspace is the project at the repaired commit with the broken test restored and the history removed; the whole run happens in a private network
+namespace, so the agent cannot fetch the answer. For Python, all other tests changed by the same repair are reverted too, so they cannot be copied.
+
+```bash
+PYTHONPATH=. python scripts/agent/prepare_cases.py --split-dir <contrast dir> --root ~/agent_work --n 100 --sibling-safe        # workspaces and one virtualenv per project (needs network)
+# run scripts/agent/run_cases.py next to a vLLM server inside `unshare -rn` (the exact commands: docs/REPRODUCE.md, section 12), then
+PYTHONPATH=. python scripts/agent/score_layout.py <contrast dir> ~/agent_work ~/eval_agent/<run> ~/eval_agent_plaus/<run>      # then plausibility_test as above
+```
+
+Java: `scripts/agent/prepare_cases_java.py`, `warm_cases_java.py`, `run_cases_java.py` and `java_agent_score.py` do the same with Maven offline.
+
+### 7. Delegation
+
+Can a strong coding model save its own usage by handing test repair to a cheaper, local model, with test execution as the check? A **task** is a Java/Maven project at a commit whose main source was updated, with the *old* tests of the
+parent commit (they no longer compile or pass). Two arms repair it: **solo** (the strong model works alone with `tools/run_tests`) and **delegate** (the strong model calls `tools/repair`: it hands the failing test files to the local
+model, rolls back what does not help, runs the tests and reviews the result for weakened tests, and reads nothing further after an ACCEPT). `scripts/delegation/score_task.py` scores both the same way: the module must compile, every old test must still exist and pass,
+no test may have fewer assertions than in the real repair, and no source file or `pom.xml` may change.
+
+```bash
+# the delegate: Inkling-2-Mini with vLLM and mini-SWE-agent in a no-network namespace (commands: docs/REPRODUCE.md, section 13), then per task:
+python scripts/delegation/new_task.py fresh_exp4j fasseg/exp4j 377eb0cb913ee9445f8b3773b5368ee078140c74 1640d4f52d6a2d6297b1f35a4899148df96d417c   # a TaRBench commit pair: update, parent
+python scripts/delegation/launcher.py new-run fresh_exp4j solo 1                       # prepares a workspace and prompt.md for the solo arm
+python scripts/delegation/launcher.py new-run fresh_exp4j delegate 1 --strategy S6 --context auto --verify repair --delegate-model inkling-agent
+#   give each prompt.md to a fresh Claude Code sub-agent and note its token use
+python scripts/delegation/score_task.py <run workspace> <task dir>                     # strict score
+~/tarVenv/bin/python scripts/delegation/text_scores.py <run workspace> <task dir>      # EM / BLEU / CodeBLEU against the real repair (needs PYTHONPATH=.)
+python scripts/delegation/results_table.py                                             # all runs with tokens in and out, commits and scores
+```
+
+Design, tools and prompts: `docs/delegation_tools.md`, `docs/delegation_prompts/`, `docs/delegation_experiment_plan.md`; results of the runs: `docs/results/delegation_*.md`.
 
 ## The dataset
 

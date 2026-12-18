@@ -437,7 +437,7 @@ python scripts/delegation/frozen_round2_report.py                               
 ```
 
 The seven projects and commit pairs of the second round with the frozen tool are in `docs/results/delegation_frozen_round2_commits.json`; the sub-agents' token counts come from their saved transcripts. Tool descriptions,
-prompts (fixed before the first run) and the design: `docs/delegation_tools.md`, `docs/delegation_prompts/`, `docs/delegation_experiment_plan.md`. A strict pass does not show that the repaired tests are as good as the real ones.
+prompts (fixed before the first run) and the design: `docs/delegation_tools.md`, `docs/delegation_prompts/`, `docs/delegation_experiment_plan.md`.
 
 ---
 
