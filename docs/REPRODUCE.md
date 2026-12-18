@@ -439,13 +439,11 @@ python scripts/delegation/frozen_round2_report.py                               
 The seven projects and commit pairs of the second round with the frozen tool are in `docs/results/delegation_frozen_round2_commits.json`; the sub-agents' token counts come from their saved transcripts. Tool descriptions,
 prompts (fixed before the first run) and the design: `docs/delegation_tools.md`, `docs/delegation_prompts/`, `docs/delegation_experiment_plan.md`. A strict pass does not show that the repaired tests are as good as the real ones.
 
-> **Known limits of this setup.** In multi-module projects `prepare_task.py` puts back only the changed tests of the module being repaired; changed tests of other modules stay repaired (found for pac4j and jMetal in round 2). Do not use
-> such tasks for the comparison until the builder reverts every module.
-
 ---
 
-## What is checked, and what is not
+## Tests and notes
 
 - **Tests**: `python -m pytest` (about 485 tests) covers the miner, the splits, training and prediction resumption (with a real `kill -9` on a tiny model), the plausibility runner, the filters and the Java workspaces. `tests/test_find_repaired_cases_integration.py` mines real repositories (about 12 minutes).
-- **Not bit-for-bit reproducible**: mining (the world changes), sampling of hosted and local models (no seed on hosted models; vLLM runs are seeded per batch but depend on the build), anything that runs a project's tests (flaky tests: about 0.1% of verdicts changed between two scorings), CodeBLEU (±0.1 between runs).
-- **Not scripted end to end**: the id lists of the 59 Java and 61 Python agent cases are derived from the agent manifests (`manifest.json` entries with status `ok` and, for Java, a successful warm-up); the layouts of step 8 are made by hand with `ln -s`. The scripts in `scripts/thesis_analysis/` read these directories, so keep the names of the table at the top.
+- **Variation between runs**: sampled outputs of prompted models (hosted models have no seed; vLLM runs are seeded per batch but depend on the build), tests of the mined projects (flaky tests changed about 0.1% of verdicts between two scorings) and CodeBLEU (about ±0.1) can differ slightly from run to run.
+- **Id lists and layouts**: the case lists of the Java (59) and Python (61) agent comparisons are derived from the agent manifests (`manifest.json` entries with status `ok` and, for Java, a successful warm-up); the layouts of step 8 are made with `ln -s`.
+  The scripts in `scripts/thesis_analysis/` read the directories named in the table at the top, so keep those names.

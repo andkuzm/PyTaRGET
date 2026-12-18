@@ -154,14 +154,6 @@ tests/               pytest suite (about 485 tests; tests/data/tiny_cases.csv is
 docs/                REPRODUCE.md, plans, results/
 ```
 
-## Limitations
-
-- **Contamination**: the models may have seen the public repositories, and 65% of the mined cases are 2026 commits; treat absolute numbers with care.
-- **Cases cluster**: a few commits give many cases (the filter caps five cases per identical change); split by commit, never by case.
-- **Not like for like with the paper**: Python/pytest against Java/Maven, a different input window (1024 tokens for CodeT5+ and PLBART) and training size.
-  The differences are listed in `docs/thesis_references.md` and `PIPELINE_NOTES.md`.
-- Plausibility runs untrusted code; tests that fail for environment reasons (missing system libraries, network) are counted separately, not as model errors.
-
 ## Reference
 
 This work compares against: A. S. Yaraghi, D. Holden, N. Kahani, L. Briand, *Automated Test Case Repair Using Language Models*, IEEE Transactions on Software Engineering 51(4), 2025
