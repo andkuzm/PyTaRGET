@@ -1,7 +1,7 @@
 """
 Pack dataset files into one zip (Zip64, deflate) and write its SHA-256 next to it.
 
-    python data_processing/zip_dataset.py release/mined_cases_public.zip mined_cases_public.csv mined_cases_public.csv.scrub_report.json [--level 6]
+    python data_processing/zip_dataset.py release/mined_cases_public.zip mined_cases_public.csv [--level 6]
 
 Every file is stored under its own name. The input files are only read; an existing zip is not overwritten without --force; the zip is written under a temporary name, tested
 (`zipfile.testzip`: every CRC) and then moved into place. `<zip>.sha256` has the line `<hash>  <name>` that `sha256sum -c` understands.

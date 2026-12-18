@@ -140,7 +140,7 @@ The mined file contains the machine's own paths (pytest prints them) and, becaus
 
 ```bash
 python data_processing/scrub_cases.py ~/mined_cases.csv ~/release/mined_cases_public.csv      # about 10 minutes for 7.8 GB; writes <output>.scrub_report.json
-python data_processing/zip_dataset.py ~/release/mined_cases_public.zip ~/release/mined_cases_public.csv ~/release/mined_cases_public.csv.scrub_report.json
+python data_processing/zip_dataset.py ~/release/mined_cases_public.zip ~/release/mined_cases_public.csv      # only the dataset goes into the zip; keep the scrub report next to the CSV
 sha256sum -c ~/release/mined_cases_public.zip.sha256
 ```
 

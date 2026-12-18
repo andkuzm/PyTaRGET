@@ -178,7 +178,7 @@ Special tokens in `annotated_code`: `[<TESTCONTEXT>]…[</TESTCONTEXT>]` (the br
 The experiments use the **14,090** cases that remain after filtering, so filter the released file once:
 
 ```bash
-unzip annotated_cases_v2_pr59_public.zip                          # annotated_cases_v2_pr59_public.csv and its scrub report
+unzip annotated_cases_v2_pr59_public.zip                          # -> annotated_cases_v2_pr59_public.csv (the zip holds only the dataset)
 ln -s $PWD/annotated_cases_v2_pr59_public.csv ~/mined_cases.csv   # the name the commands in this README use
 python data_processing/filter_cases.py ~/mined_cases.csv ~/filtered_cases.csv --cap 5 --steps same_pair_error_change_cap,environment_errors,non_repairs
 # the report must end with: Chain: 16914 -> same_pair_error_change_cap: 14414 -> environment_errors: 14363 -> non_repairs: 14090
@@ -198,7 +198,7 @@ token or a private key (the cases include third-party code that contains example
 
 ```bash
 python data_processing/scrub_cases.py mined_cases.csv mined_cases_public.csv
-python data_processing/zip_dataset.py mined_cases_public.zip mined_cases_public.csv mined_cases_public.csv.scrub_report.json   # + .sha256
+python data_processing/zip_dataset.py mined_cases_public.zip mined_cases_public.csv   # + .sha256; the scrub report stays next to the CSV
 ```
 
 The split is **by commit and in time**: no commit is in two sets. `--split-mode global` takes the oldest commits of the whole dataset for training;
