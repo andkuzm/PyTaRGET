@@ -11,6 +11,10 @@ H = Path.home(); R = H / "eval_results_java_llm"
 m300 = json.load(open(R / "contrast300/subset_meta.json")); m273 = json.load(open(R / "contrast273/subset_meta.json"))["cases"]
 rows = json.load(open(R / "contrast300/splits/test.json")); pop = m300["population"]
 group = {int(i): v["group"] for i, v in m300["cases"].items()}; cases = {int(v["index300"]) for v in m273.values()}
+if os.environ.get("ONLY_PASSING_REFERENCE"):      # the cases of the plausibility tables: reference repair passes in our environment
+    union = json.load(open(H / "eval_java_plaus/union.json"))
+    cases = {i for i in cases if union.get(str(i), {}).get("status") == "evaluated"}
+print(f"cases: {len(cases)}", flush=True)
 retok = lambda s: " ".join(re.findall(r"\w+|[^\w\s]", s))
 SRC = {"qwen3coder": (R / "local/qwen3coder", 300), "gpt-oss-20b": (R / "local/gptoss20b", 300),
        "ernie-5.5-flash": (H / "eval_openrouter/java273_baidu_ernie-5.5-flash-preview_free", 273),
