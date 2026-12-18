@@ -1,11 +1,11 @@
 """
 Remove machine-specific paths and secret-looking strings from a mined dataset before it is shared.
 
-    python data_processing/scrub_cases.py annotated_cases_v2_pr59.csv annotated_cases_v2_pr59_public.csv [--report scrub_report.json] [--force]
+    python data_processing/scrub_cases.py mined_cases.csv mined_cases_public.csv [--report scrub_report.json] [--force]
 
 What is replaced (RULES below; the replacement keeps the shape of the text so logs stay readable):
   - the home directory of the miner and its working directories in the pytest output of the broken test (`outdated_test_log`), e.g.
-    `/gpfs/helios/home/<user>/repos_v2_pr59/slot2/pkg/mod.py` -> `<REPO>/pkg/mod.py`, `/gpfs/helios/home/<user>/...` -> `<HOME>/...`;
+    `/home/<user>/repos_<name>_<revision>/slot2/pkg/mod.py` -> `<REPO>/pkg/mod.py`, `/home/<user>/...` -> `<HOME>/...`;
   - strings that look like access tokens or private keys, in any column. They come from third-party code and logs (example keys in documentation and tests, placeholders such as
     `sk-ant-...`), but GitHub and other hosts block files that contain them, and a real key must never be redistributed.
 Columns other than `outdated_test_log` are changed ONLY by the secret rules, and the report counts every replacement per rule and column, so a change of the model input

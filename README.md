@@ -50,7 +50,7 @@ Set a few variables once. `$CSV` is the filtered dataset; `$OUT` receives all fi
 
 ```bash
 export GITHUB_TOKEN=$(gh auth token)      # public read access is enough; never commit it
-export CSV=$HOME/annotated_cases_v2_pr59_filtered_cap_clean.csv
+export CSV=$HOME/filtered_cases.csv
 export OUT=$HOME/eval_results_perproject
 ```
 
@@ -59,13 +59,13 @@ export OUT=$HOME/eval_results_perproject
 ```bash
 cd ~ && PYTARGET_VERSION=v2 PYTARGET_REQUIRE_SOURCE_CHANGE=1 PYTARGET_ENV_FAILURE_LIMIT=10 PYTARGET_FILE_FAILURE_LIMIT=3 PYTARGET_MAX_PAIRS=100 \
     python ~/PyTaRGET/repository_search/run_bands.py --workers 4 --size-start 1000
-# -> annotated_cases_v2_pr59.csv, processed_repositories_v2_pr59.txt, annotated_cases_v2_pr59_funnel.csv (in the current directory)
+# -> annotated_cases_<name>_<revision>.csv (the mined cases; called mined_cases.csv below), processed_repositories_<name>_<revision>.txt and a _funnel.csv, in the current directory
 ```
 
 **2. Filter** (streams the file, never changes the input):
 
 ```bash
-python data_processing/filter_cases.py ~/annotated_cases_v2_pr59.csv $CSV --cap 5 --steps same_pair_error_change_cap,environment_errors,non_repairs
+python data_processing/filter_cases.py ~/mined_cases.csv $CSV --cap 5 --steps same_pair_error_change_cap,environment_errors,non_repairs
 ```
 
 **3. Fine-tune and test one model** (encode → train → test; `slurm/run_stage.py` is a plain Python script, it only lives in that folder):
@@ -107,15 +107,18 @@ One row per repaired test, `|`-separated, with multiline fields (read it with th
 Special tokens in `annotated_code`: `[<TESTCONTEXT>]…[</TESTCONTEXT>]` (the broken test), `[<BREAKAGE>]…[</BREAKAGE>]` (lines broken by the source change),
 `[<REPAIRCONTEXT>]…[</REPAIRCONTEXT>]` with `[<HUNK>]…[</HUNK>]` (the source diff), `[<REPAIREDTEST>]…[</REPAIREDTEST>]` (the target).
 
-Sizes of the dataset used in the thesis: **16,914** mined cases from 477 repositories, **14,090** after filtering. Mining cannot be repeated bit for bit
-(GitHub's search results and the repositories change over time), so the numbers in `docs/results/` are reproduced from the dataset files, not from a new mining run.
+Sizes of the dataset used in the thesis: **16,914** mined cases from 477 repositories, **14,090** after filtering. A new GitHub search returns other repositories
+(the search results and the repositories change over time), so a fresh mining run gives a similar but different dataset. To mine the same repositories from the same commits,
+`data/mining_start_points.txt` lists the 476 repositories of the dataset with the commit each was started from, and `python repository_search/run_bands.py --replay data/mining_start_points.txt` processes exactly those
+(step 2 of `docs/REPRODUCE.md`; `data_processing/compare_cases.py` compares the result with the dataset). Dependencies are installed as they are today and tests can be flaky, so a replay is expected to be very close, not guaranteed identical
+(a test replay of one small repository gave the same 7 cases). The numbers in `docs/results/` are reproduced from the dataset files.
 
-**Before you share a dataset**, run the scrubbing step. It replaces the paths of the machine that mined it in the pytest logs and every string that looks like an access token or a private key
-(the cases include third-party code that contains example keys), and writes a report of every replacement:
+If you need to share the dataset, a scrubbing script is available to scrub any sensitive information: it replaces the paths of the machine that mined it in the pytest logs and every string that looks like an access
+token or a private key (the cases include third-party code that contains example keys), and writes a report of every replacement:
 
 ```bash
-python data_processing/scrub_cases.py annotated_cases_v2_pr59.csv annotated_cases_v2_pr59_public.csv
-python data_processing/zip_dataset.py annotated_cases_v2_pr59_public.zip annotated_cases_v2_pr59_public.csv annotated_cases_v2_pr59_public.csv.scrub_report.json   # + .sha256
+python data_processing/scrub_cases.py mined_cases.csv mined_cases_public.csv
+python data_processing/zip_dataset.py mined_cases_public.zip mined_cases_public.csv mined_cases_public.csv.scrub_report.json   # + .sha256
 ```
 
 The split is **by commit and in time**: no commit is in two sets. `--split-mode global` takes the oldest commits of the whole dataset for training;

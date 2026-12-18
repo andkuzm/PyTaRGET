@@ -57,3 +57,37 @@ def test_main_wires_the_searcher(monkeypatch, tmp_path):
     monkeypatch.setattr(run_bands.search_module, "GitHubSearch", Searcher)
     run_bands.main(["--version", "t", "--workers", "3", "--size-start", "0", "--size-step", "10", "--size-max", "20", "--max-repos", "5"])
     assert made["workers"] == 3 and made["max_repositories"] == 5 and made["version"] == "t" and made["cwd"] == str(tmp_path)
+
+
+def test_seed_replay_adds_unfinished_entries_with_their_commit_and_keeps_existing_ones(tmp_path):
+    from repository_search import processed_log
+    f = tmp_path / "processed.txt"
+    processed_log.mark_done(f, "a/done", "c0")
+    n = run_bands.seed_replay(f, ["a/x|c1", "# comment", "", "b/y|c2|ignored-marker", "a/done|c9", "nohead"])
+    entries = processed_log.read_entries(f)
+    assert n == 2
+    assert entries["a/x"].in_progress and entries["a/x"].head == "c1" and entries["a/x"].marker == ""
+    assert entries["b/y"].head == "c2" and entries["b/y"].in_progress
+    assert not entries["a/done"].in_progress and entries["a/done"].head == "c0" and "nohead" not in entries
+
+
+def test_replay_mode_does_not_search(monkeypatch, tmp_path):
+    calls = []
+
+    class Searcher(FakeSearcher):
+        def __init__(self, **kw):
+            super().__init__()
+            self.repository_path = str(tmp_path / "repos")
+            self.processed_file = tmp_path / "processed.txt"
+
+        def find_and_process_repositories(self, **kw):
+            calls.append(kw)
+
+    (tmp_path / "start.txt").write_text("a/x|c1\n")
+    monkeypatch.setenv("GITHUB_TOKEN", "x" * 20)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(run_bands.search_module, "GitHubSearch", Searcher)
+    run_bands.main(["--version", "t", "--replay", str(tmp_path / "start.txt")])
+    assert calls == [{"stars": 10, "search": False}]
+    assert (tmp_path / "processed.txt").read_text().strip() == "a/x|c1|"
+    assert not run_bands.band_file(tmp_path, "t").exists()

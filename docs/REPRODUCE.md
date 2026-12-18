@@ -14,8 +14,8 @@ and `PIPELINE_NOTES.md`. Steps 1-5 are the core (data → fine-tuned models → 
 
 | path under `$HOME` | content |
 |---|---|
-| `annotated_cases_v2_pr59.csv` | mined cases (16,914) |
-| `annotated_cases_v2_pr59_filtered_cap_clean.csv` | final filtered cases (14,090) |
+| `mined_cases.csv` | mined cases (16,914 in the thesis) |
+| `filtered_cases.csv` | final filtered cases (14,090 in the thesis) |
 | `eval_results/<model>/0.8/` | fine-tuning, **global** split (oldest commits of the whole dataset train) |
 | `eval_results_perproject/<model>/0.8/` | fine-tuning, **per-project** split (the TaRGet paper's split); the main results |
 | `eval_results_perproject_trainfrac/<20\|40\|60\|80>/` | training-size experiment |
@@ -92,19 +92,34 @@ The settings used for the thesis are the ones above (`REQUIRE_SOURCE_CHANGE`: on
 `MAX_PAIRS`: at most 100 pairs per repository and run).
 Starting at 1,000 KB skips repositories under 1 MB, which are almost all without tests (7,146 of 7,600 searched).
 
-Outputs, named `<name>_<revision>` (revision `pr59`, the constant `PIPELINE_FIX_REVISION` in `GitHubSearch.py`):
-`annotated_cases_v2_pr59.csv` (the dataset), `processed_repositories_v2_pr59.txt` (resume file), `annotated_cases_v2_pr59_funnel.csv` (where cases were lost), `repos_v2_pr59/` (clones), `band_v2_pr59.txt` (current band).
+Outputs, named `<name>_<revision>` (the name you gave, and the revision, the constant `PIPELINE_FIX_REVISION` in `GitHubSearch.py`):
+`annotated_cases_<name>_<revision>.csv` (the mined cases), `processed_repositories_<name>_<revision>.txt` (resume file), `annotated_cases_<name>_<revision>_funnel.csv` (where cases were lost), `repos_<name>_<revision>/` (clones), `band_<name>_<revision>.txt` (current band).
+The commands below call the mined file `mined_cases.csv`: when the run is finished, `ln -s annotated_cases_<name>_<revision>.csv ~/mined_cases.csv` (do not rename it while the run can still be resumed).
 
 - **Stop and continue**: Ctrl-C, `kill -INT <pid>` or `timeout -s INT <seconds> python ...` stops it cleanly (workers finish their commit pair and save their state); the same command continues. Run it under `tmux`, `screen` or `nohup`.
-- **Mining is not repeatable bit for bit**: the GitHub search results and the repositories change. A new run gives a different (similar) dataset; to reproduce the thesis numbers use the dataset files of the thesis.
-- **Report**: `python data_processing/funnel_report.py annotated_cases_v2_pr59_funnel.csv` (table per tenth of the history; `--repos` per repository). The funnel file has repeated header rows from parallel workers; the report skips them.
+- **A new search gives a different dataset**: the GitHub search results and the repositories change over time. To mine the same repositories from the same commits, use the replay below.
+- **Replay of the thesis run.** `data/mining_start_points.txt` has one line `owner/name|<commit>` for each of the 476 repositories of the dataset: the commit its history walk started from. The walk is deterministic,
+  so processing exactly these repositories from these commits removes everything the search changes (which repositories come up, where their history ends today):
+
+  ```bash
+  cd ~; export GITHUB_TOKEN=$(gh auth token) PYTARGET_VERSION=replay      # same limits as above:
+  PYTARGET_REQUIRE_SOURCE_CHANGE=1 PYTARGET_ENV_FAILURE_LIMIT=10 PYTARGET_FILE_FAILURE_LIMIT=3 PYTARGET_MAX_PAIRS=100 \
+      python ~/PyTaRGET/repository_search/run_bands.py --workers 4 --replay ~/PyTaRGET/data/mining_start_points.txt
+  python ~/PyTaRGET/data_processing/compare_cases.py ~/mined_cases.csv annotated_cases_replay_<revision>.csv        # shared cases, and the cases only one file has, per repository
+  ```
+
+  It is resumable like a normal run, and a repository that is already in the processed file is not started again. What a replay does **not** fix: dependencies are installed as they are today, tests can be flaky or depend on the date or the network,
+  repositories can have been deleted or had their history rewritten (the miner then starts over from the current head and says so), and the thesis run used the code of its time (limits such as the per-file blocking were added while it ran).
+  So expect a result very close to the dataset, not an identical one. Checked on one small repository (`orsinium-labs/eff`): from its recorded commit it produced the same 7 cases, with the same tests and commit pairs, in about 40 seconds.
+  `microsoft/data-formulator` (cases in the dataset) has no recorded start commit and is not in the list.
+- **Report**: `python data_processing/funnel_report.py annotated_cases_<name>_<revision>_funnel.csv` (table per tenth of the history; `--repos` per repository). The funnel file has repeated header rows from parallel workers; the report skips them.
   Its counts do not add up to the dataset (reasons in `PIPELINE_NOTES.md`): do not quote it as the dataset's funnel.
 - Expect days, not hours: with 4 workers on 8 CPUs the thesis run produced about 150-250 cases per hour at sizes from 1,000 KB.
 
 ## 3. Filter
 
 ```bash
-python data_processing/filter_cases.py ~/annotated_cases_v2_pr59.csv ~/annotated_cases_v2_pr59_filtered_cap_clean.csv \
+python data_processing/filter_cases.py ~/mined_cases.csv ~/filtered_cases.csv \
     --cap 5 --steps same_pair_error_change_cap,environment_errors,non_repairs
 ```
 
@@ -121,9 +136,9 @@ Check: the chain printed in the report must read `16914 -> 14414 -> 14363 -> 140
 The mined file contains the machine's own paths (pytest prints them) and, because the cases include third-party code and logs, strings that look like secrets (example keys, placeholders). Scrub it before it leaves your machine:
 
 ```bash
-python data_processing/scrub_cases.py ~/annotated_cases_v2_pr59.csv ~/release/annotated_cases_v2_pr59_public.csv      # about 10 minutes for 7.8 GB; writes <output>.scrub_report.json
-python data_processing/zip_dataset.py ~/release/annotated_cases_v2_pr59_public.zip ~/release/annotated_cases_v2_pr59_public.csv ~/release/annotated_cases_v2_pr59_public.csv.scrub_report.json
-sha256sum -c ~/release/annotated_cases_v2_pr59_public.zip.sha256
+python data_processing/scrub_cases.py ~/mined_cases.csv ~/release/mined_cases_public.csv      # about 10 minutes for 7.8 GB; writes <output>.scrub_report.json
+python data_processing/zip_dataset.py ~/release/mined_cases_public.zip ~/release/mined_cases_public.csv ~/release/mined_cases_public.csv.scrub_report.json
+sha256sum -c ~/release/mined_cases_public.zip.sha256
 ```
 
 - In the **`outdated_test_log` column only**: `/gpfs/.../<user>/repos_<run>/slot<k>` → `<REPO>`, other home-directory paths → `<HOME>`, the user name → `<USER>`.
@@ -132,14 +147,13 @@ sha256sum -c ~/release/annotated_cases_v2_pr59_public.zip.sha256
 - The scrubber **checks its own output**: every changed cell is matched against all rules again and the run fails if a rule still matches.
 - Not removed: paths of the mining machine's shared software directories (`/gpfs/.../software/...`), which name no person, and placeholders that are too short to be a real key (for example `sk-abc123`).
 - **Filter first, scrub second.** Filtering the *scrubbed* 16,914-case file gives `16914 → 14409 → 14358 → 14085` (checked), five cases fewer than the thesis dataset: the scrub makes some final error lines equal that
-  differed only in the worker's directory, so the cap merges a few more groups. To get exactly the 14,090 cases of the experiments, scrub the filtered file instead (`scrub_cases.py annotated_cases_v2_pr59_filtered_cap_clean.csv
-  annotated_cases_v2_pr59_filtered_cap_clean_public.csv`); the rows are the same, with the same replacements. Share both files.
+  differed only in the worker's directory, so the cap merges a few more groups. To get exactly the 14,090 cases of the experiments, scrub the filtered file instead (`scrub_cases.py filtered_cases.csv filtered_cases_public.csv`); the rows are the same, with the same replacements. Share both files.
 - The licence of the code in the cases is that of the source repositories (many are GPL or have no licence file); check it before publishing the data.
 
 ## 4. Fine-tune CodeT5+, PLBART and CodeGen
 
 ```bash
-export CSV=$HOME/annotated_cases_v2_pr59_filtered_cap_clean.csv
+export CSV=$HOME/filtered_cases.csv
 # smoke test first (a 162-case sample, 1 epoch, 20 test cases; prints time and memory per stage):
 python slurm/run_stage.py smoke --model codet5p
 
