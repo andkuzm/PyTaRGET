@@ -32,7 +32,8 @@ def rules(user=USER):
     """[(name, pattern, replacement, columns or None for all, hints)]; a rule runs only when one of its `hints` (plain substrings) is in the text, which keeps the pass over several GB fast."""
     u = re.escape(user)
     return [
-        ("miner_repo_dir", re.compile(rf"/gpfs/[\w./-]*?/{u}/repos_[\w.-]+/slot\d+"), "<REPO>", (LOG,), (user,)),
+        # the worker's slot number stays (`<REPO>/slot2`): it names no one, and dropping it would make log lines equal that were different, which changes what the filter's cap step groups together
+        ("miner_repo_dir", re.compile(rf"/gpfs/[\w./-]*?/{u}/repos_[\w.-]+/(slot\d+)"), r"<REPO>/\1", (LOG,), (user,)),
         ("miner_repo_dir_nospace", re.compile(rf"/gpfs/[\w./-]*?/{u}/repos_[\w.-]+"), "<REPO>", (LOG,), (user,)),
         ("home_directory", re.compile(rf"(?:/gpfs/[\w.-]+/home|/home|/Users)/{u}(?=/|\b)"), "<HOME>", (LOG,), (user,)),
         # pytest shortens long paths to `/gpfs/.../home/kand...`: a fragment of the name is still a part of it
@@ -95,7 +96,8 @@ def scrub_file(source, destination, user=USER, force=False):
     by_rule = defaultdict(dict)
     for (rule, column), n in sorted(counts.items()):
         by_rule[rule][column] = n
-    return {"input": str(source), "output": str(destination), "rows": rows, "rows_changed": changed_rows, "rows_with_changed_model_input": sorted(set(model_input_rows)), "replacements": dict(by_rule),
+    return {"input": Path(source).name, "output": Path(destination).name,      # names only: a path would carry the account name the scrub removes
+             "rows": rows, "rows_changed": changed_rows, "rows_with_changed_model_input": sorted(set(model_input_rows)), "replacements": dict(by_rule),
             "columns_changed_by_secret_rules": sorted({c for (r, c), n in counts.items() if r not in ("miner_repo_dir", "miner_repo_dir_nospace", "home_directory", "home_directory_truncated", "user_name")})}
 
 

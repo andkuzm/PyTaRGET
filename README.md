@@ -31,7 +31,6 @@ Run all commands from the **PyTaRGET directory** unless a step says otherwise.
 
 ```bash
 git clone https://github.com/andkuzm/PyTaRGET.git ~/PyTaRGET && cd ~/PyTaRGET
-git lfs pull                       # the repository stores large files with Git LFS (needs git-lfs)
 ./setup_venv.sh                    # creates ./venv (Python 3.12+), installs requirements.txt and tree-sitter==0.24.0
 source venv/bin/activate           # pip warns about a tree-sitter conflict: expected
 ```
@@ -93,8 +92,8 @@ The prompt holds the broken test, the lines broken by the source change and the 
 python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_llm/qwen3coder --n 5
 python -m data_processing.vllm_run --model openai/gpt-oss-20b --reasoning-effort low --reindent --max-new-tokens 2048 --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_llm/gptoss20b --n 5
 
-# OpenRouter, free models (about 15 requests per minute)
-python -m data_processing.openrouter_run --model particle-ai/particle-1:free --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_or/particle1 --n 1 --workers 3 --requests-per-minute 15 --sample 300 --seed 7
+# OpenRouter, free models (about 15 requests per minute; which models are free changes: see docs/REPRODUCE.md, section 9)
+python -m data_processing.openrouter_run --model nvidia/nemotron-3-ultra-550b-a55b:free --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_or/nemotron --n 1 --workers 3 --requests-per-minute 15 --sample 300 --seed 7
 # OpenRouter, paid models: explicit consent, the price (USD per 1M tokens) and a spending cap are required
 python -m data_processing.openrouter_run --model qwen/qwen3-coder --allow-paid --price-in 0.30 --price-out 1.00 --max-cost 2.0 --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_paid/q3c --n 1 --workers 4
 ```
@@ -102,8 +101,8 @@ python -m data_processing.openrouter_run --model qwen/qwen3-coder --allow-paid -
 Extra context in the prompt, tested one source at a time: **B** the pytest output of the broken test, **C** definitions of the symbols in the broken lines, **BC** both. Build the context once, then pass it to either runner:
 
 ```bash
-python -m data_processing.context_ablation build --split-dir $OUT/codet5p/0.8 --out ~/context.json --workdir /tmp/ablation       # clones the projects partially, a few minutes
-python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_llm/qwen3coder_B --n 1 --context-variant B --context-file ~/context.json
+python -m data_processing.context_ablation build --split-dir ~/eval_results_perproject_llm/contrast300 --out ~/context.json --workdir /tmp/ablation       # a contrast subset (below); clones the projects partially, a few minutes
+python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir ~/eval_results_perproject_llm/contrast300 --out-dir ~/eval_llm/qwen3coder_B --n 1 --context-variant B --context-file ~/context.json
 ```
 
 To compare models on a few hundred cases that contain both easy and hard ones, `data_processing/build_contrast_subset.py` (Python) and `build_java_contrast_subset.py` (Java) draw a *contrast subset*: half the cases that at least one reference model solved, half that none solved. Scores on it are weighted by the real group sizes (`docs/REPRODUCE.md`, section 7).
@@ -150,8 +149,11 @@ python scripts/delegation/new_task.py fresh_exp4j fasseg/exp4j 377eb0cb913ee9445
 python scripts/delegation/launcher.py new-run fresh_exp4j solo 1                       # prepares a workspace and prompt.md for the solo arm
 python scripts/delegation/launcher.py new-run fresh_exp4j delegate 1 --strategy S6 --context auto --verify repair --delegate-model inkling-agent
 #   give each prompt.md to a fresh Claude Code sub-agent and note its token use
-python scripts/delegation/score_task.py <run workspace> <task dir>                     # strict score
-~/tarVenv/bin/python scripts/delegation/text_scores.py <run workspace> <task dir>      # EM / BLEU / CodeBLEU against the real repair (needs PYTHONPATH=.)
+python scripts/delegation/score_task.py <run workspace> <task dir>                     # strict score of a finished run
+PYTHONPATH=. ~/tarVenv/bin/python scripts/delegation/text_scores.py <run workspace> <task dir>      # EM / BLEU / CodeBLEU against the real repair (Java environment)
+python scripts/delegation/launcher.py finish-run <run id> --tokens N --tool-uses N --duration-s S   # scores the run and records the strong model's usage; `launcher.py status` lists all runs
+# token counts per run come from the sub-agent transcripts: register each run with its agent id, then build the table of all runs
+AGENT_TASKS_DIR=<folder with the sub-agents' task transcripts> python scripts/delegation/batch_report.py <run id> <agent id>
 python scripts/delegation/results_table.py                                             # all runs with tokens in and out, commits and scores
 ```
 
@@ -172,7 +174,20 @@ One row per repaired test, `|`-separated, with multiline fields (read it with th
 Special tokens in `annotated_code`: `[<TESTCONTEXT>]…[</TESTCONTEXT>]` (the broken test), `[<BREAKAGE>]…[</BREAKAGE>]` (lines broken by the source change),
 `[<REPAIRCONTEXT>]…[</REPAIRCONTEXT>]` with `[<HUNK>]…[</HUNK>]` (the source diff), `[<REPAIREDTEST>]…[</REPAIREDTEST>]` (the target).
 
-Sizes of the dataset used in the thesis: **16,914** mined cases from 477 repositories, **14,090** after filtering. A new GitHub search returns other repositories
+**Get the dataset.** The mined cases are released as `annotated_cases_v2_pr59_public.zip`: **16,914** cases from 477 repositories, with the machine's paths and secret-looking strings scrubbed (`sha256sum -c annotated_cases_v2_pr59_public.zip.sha256`).
+The experiments use the **14,090** cases that remain after filtering, so filter the released file once:
+
+```bash
+unzip annotated_cases_v2_pr59_public.zip                          # annotated_cases_v2_pr59_public.csv and its scrub report
+ln -s $PWD/annotated_cases_v2_pr59_public.csv ~/mined_cases.csv   # the name the commands in this README use
+python data_processing/filter_cases.py ~/mined_cases.csv ~/filtered_cases.csv --cap 5 --steps same_pair_error_change_cap,environment_errors,non_repairs
+# the report must end with: Chain: 16914 -> same_pair_error_change_cap: 14414 -> environment_errors: 14363 -> non_repairs: 14090
+```
+
+The three steps cap the cases that one source change produces in many tests (5 per identical change), drop failures caused by the machine (a missing module, the network) and drop "repairs" that only disable or delete the test.
+Do not change the order of `--steps` or the cap: they give the 14,090 cases of the experiments (and `compare_cases.py` can check the result against another file).
+
+Sizes of the dataset used in the thesis: **16,914** mined cases, **14,090** after filtering. A new GitHub search returns other repositories
 (the search results and the repositories change over time), so a fresh mining run gives a similar but different dataset. To mine the same repositories from the same commits,
 `data/mining_start_points.txt` lists the 476 repositories of the dataset with the commit each was started from, and `python repository_search/run_bands.py --replay data/mining_start_points.txt` processes exactly those
 (step 2 of `docs/REPRODUCE.md`; `data_processing/compare_cases.py` compares the result with the dataset). Dependencies are installed as they are today and tests can be flaky, so a replay is expected to be very close, not guaranteed identical

@@ -19,7 +19,7 @@ def test_miner_paths_become_placeholders():
     log = "/gpfs/helios/home/kandrei/repos_v2_pr59/slot2/pkg/mod.py:12: Error\nE   FileNotFoundError: /gpfs/helios/home/kandrei/.local/x"
     out = scrub(log)
     assert "kandrei" not in out and "/gpfs/" not in out
-    assert out.startswith("<REPO>/pkg/mod.py:12: Error") and "<HOME>/.local/x" in out
+    assert out.startswith("<REPO>/slot2/pkg/mod.py:12: Error") and "<HOME>/.local/x" in out
 
 
 def test_paths_are_only_changed_in_the_log_column():
@@ -59,7 +59,8 @@ def test_file_roundtrip_counts_and_keeps_other_columns(tmp_path):
         out = list(csv.reader(f, delimiter="|"))
     assert out[0] == HEADER and len(out) == 3
     assert out[1][:2] == rows[0][:2] and out[2] == rows[1]
-    assert out[1][2] == "<REPO>/f.py:1\nghp_<REDACTED>"
+    assert out[1][2] == "<REPO>/slot0/f.py:1\nghp_<REDACTED>"
+    assert report["input"] == "in.csv" and report["output"] == "out.csv"          # no directory in the report
     assert report["rows"] == 2 and report["rows_changed"] == 1
     assert report["replacements"]["miner_repo_dir"] == {"outdated_test_log": 1}
     assert report["columns_changed_by_secret_rules"] == ["outdated_test_log"]

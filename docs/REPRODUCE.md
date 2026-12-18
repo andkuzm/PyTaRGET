@@ -33,7 +33,7 @@ and `PIPELINE_NOTES.md`. Steps 1-5 are the core (data → fine-tuned models → 
 **Main environment** (mining, fine-tuning, metrics, plausibility; Python ≥ 3.12):
 
 ```bash
-git clone https://github.com/andkuzm/PyTaRGET.git ~/PyTaRGET && cd ~/PyTaRGET && git lfs pull
+git clone https://github.com/andkuzm/PyTaRGET.git ~/PyTaRGET && cd ~/PyTaRGET
 ./setup_venv.sh && source venv/bin/activate        # requirements.txt + tree-sitter==0.24.0 (pip's conflict warning is expected)
 python -m pytest -q --ignore=tests/test_find_repaired_cases_integration.py     # about 6 min
 ```
@@ -129,7 +129,10 @@ dozens of tests that one edit repairs: 16,914 → 14,414); `environment_errors` 
 (Without `--steps` the default order is `environment_errors`, `non_repairs`, cap, which gives other intermediate numbers; the order above is the one of the thesis.)
 `filter_cases.py` writes `<output>.report.json` and `.md` with every number; `--dry-run` computes only the report; the input is never modified and an existing output is not overwritten without `--force`.
 
-Check: the chain printed in the report must read `16914 -> 14414 -> 14363 -> 14090` when run on the thesis dataset.
+Check: the chain printed in the report must read `16914 -> 14414 -> 14363 -> 14090`.
+
+**Starting from the released file.** The mined cases are published as `annotated_cases_v2_pr59_public.zip` (scrubbed, see 3b); skip step 2, unzip it, link the CSV as `~/mined_cases.csv` and run the command above.
+It gives exactly the chain above, and the same cases as the unscrubbed file (checked with `data_processing/compare_cases.py`: no case in one file but not the other).
 
 ### 3b. Make a copy that can be shared
 
@@ -146,8 +149,8 @@ sha256sum -c ~/release/mined_cases_public.zip.sha256
   A few rows therefore differ from the file the thesis experiments read in their `annotated_code` (model input): the report lists them in `rows_with_changed_model_input`; they are example keys in third-party code.
 - The scrubber **checks its own output**: every changed cell is matched against all rules again and the run fails if a rule still matches.
 - Not removed: paths of the mining machine's shared software directories (`/gpfs/.../software/...`), which name no person, and placeholders that are too short to be a real key (for example `sk-abc123`).
-- **Filter first, scrub second.** Filtering the *scrubbed* 16,914-case file gives `16914 → 14409 → 14358 → 14085` (checked), five cases fewer than the thesis dataset: the scrub makes some final error lines equal that
-  differed only in the worker's directory, so the cap merges a few more groups. To get exactly the 14,090 cases of the experiments, scrub the filtered file instead (`scrub_cases.py filtered_cases.csv filtered_cases_public.csv`); the rows are the same, with the same replacements. Share both files.
+- **The scrub keeps what the filter needs.** The cap groups cases by the last error line of the log; paths of different workers differ only in the slot number (`slot0`...`slot3`), so the scrub writes `<REPO>/slot2` and not just `<REPO>`.
+  With the slot number kept, filtering the scrubbed file gives the same 14,090 cases as filtering the original (checked). Rules that merge more than that would make the cap group more cases together and give a few cases fewer.
 
 ## 4. Fine-tune CodeT5+, PLBART and CodeGen
 
@@ -269,16 +272,47 @@ Options that were used in the thesis: `--prompt-version 1` (default), `--max-pro
 (gpt-oss's `assistantfinal` answers, effort `low`) are in `llm_test.py` and `vllm_run.py`; the effort was chosen on 150 **validation** cases, never on the test set (`docs/results/reasoning_sweep.md`; the sweep ran each effort with `vllm_run` on 150 validation cases and one candidate).
 Reports: `docs/results/python_llm_bleu_codebleu.txt`, `python_inkling_plausibility.txt`, `inkling_low_vs_medium.txt`.
 
+### 8b. Reasoning effort and output limit (on validation cases, never on the test set)
+
+```bash
+# 150 random validation cases (seed 1234) of the full-context per-project split: the sample of the sweeps
+python data_processing/sample_split.py --src ~/eval_results_perproject_fullctx/codet5p/0.8/splits/valid.json --out ~/eval_inkling/val150 --n 150 --seed 1234
+
+run() { name=$1; venv=$2; model=$3; shift 3      # one candidate per case, prompts up to 24,000 tokens; the echo lines are what the report reads
+  echo "=== $name $(date)"; t0=$(date +%s)
+  PYTHONPATH=. ~/$venv/bin/python -m data_processing.vllm_run --model $model --split-dir ~/eval_inkling/val150 --out-dir ~/eval_inkling/sweep/$name --n 1 --prompt-version 1 \
+      --max-prompt-tokens 24000 --max-model-len 40960 --chunk 150 --dump-raw 2 "$@"
+  echo "=== $name exit $? seconds $(( $(date +%s) - t0 ))"; }
+{ for e in none low medium high; do run inkling_$e venv_inkling thinkingmachines/Inkling-2-Mini --reasoning-effort $e --max-new-tokens 12288; done
+  run qwen3coder venv_vllm Qwen/Qwen3-Coder-30B-A3B-Instruct --max-new-tokens 512            # has no reasoning setting
+  for e in low medium high; do run gptoss20b_$e venv_vllm openai/gpt-oss-20b --reasoning-effort $e --max-new-tokens 12288 --reindent; done
+} 2>&1 | tee ~/eval_inkling/sweep.log
+python scripts/thesis_analysis/reasoning_sweep_report.py ~/eval_inkling/sweep.log      # exact match, empty and cut-off answers, tokens and time per setting
+
+# how many empty answers does a higher output limit recover? Inkling-2-Mini, effort medium and low, 2 candidates per case
+for e in medium low; do for lim in 12288 24576 32768; do
+  PYTHONPATH=. ~/venv_inkling/bin/python -m data_processing.vllm_run --model thinkingmachines/Inkling-2-Mini --split-dir ~/eval_inkling/val150 --out-dir ~/eval_inkling/token_limit/${e}_$lim \
+      --n 2 --prompt-version 1 --reasoning-effort $e --max-prompt-tokens 24000 --max-new-tokens $lim --max-model-len 57344 --chunk 150 --save-meta
+done; done
+```
+
+Results: `docs/results/reasoning_sweep.md`, `inkling_token_limit.txt`.
+
 ## 9. Prompted models through OpenRouter
 
 Free models (rate limit 20 requests per minute; keep `--requests-per-minute` at 15 or less), 300-case contrast subset, one candidate:
 
 ```bash
-for m in particle-ai/particle-1:free nvidia/nemotron-3-ultra-550b-a55b:free baidu/ernie-5.5-flash-preview:free; do
+# which models are free changes over time: list the current ones
+curl -s https://openrouter.ai/api/v1/models | python3 -c "import json,sys; print('\n'.join(sorted(m['id'] for m in json.load(sys.stdin)['data'] if m['id'].endswith(':free'))))"
+for m in nvidia/nemotron-3-ultra-550b-a55b:free; do        # add the free models you want to compare
   python -m data_processing.openrouter_run --model $m --split-dir ~/eval_results_perproject_llm/contrast300 \
       --out-dir ~/eval_openrouter/contrast300_${m//\//_} --n 1 --workers 3 --requests-per-minute 15
 done
 ```
+
+The thesis runs used `particle-ai/particle-1:free`, `nvidia/nemotron-3-ultra-550b-a55b:free` and `baidu/ernie-5.5-flash-preview:free`; when this guide was checked (2026-12-18) only the nemotron model was still free, and a request to a model
+that stopped being free fails with a 404 that names the paid slug.
 
 Paid models need explicit consent (`--allow-paid`), a price (to estimate the cost when the response reports none) and a spending cap (`--max-cost`):
 
@@ -352,7 +386,7 @@ for v in A B C BC; do                                                           
       --max-prompt-tokens 6144 --max-model-len 8192 --max-new-tokens 512 --out-dir ~/eval_ablation/qwen3coder_$v $extra
 done
 python scripts/thesis_analysis/prep_ablation_plaus.py <run dir name under ~/eval_ablation>...            # layouts for plausibility (step 5 command); then
-python -I scripts/thesis_analysis/ablation_report.py                                                     # -> docs/results/ablation_qwen_results.txt
+PYTHONPATH=. python scripts/thesis_analysis/ablation_report.py                                           # prints the table of docs/results/ablation_qwen_results.txt
 # Java (273 cases): needs Maven online for the failure output
 PYTHONPATH=. python -u -m data_processing.java_context build --split-dir ~/eval_results_java_llm/contrast273 --out ~/java_ctx/context.json \
     --workdir ~/java_ctx/work --m2 ~/java_ctx/m2 --workers 4                                              # -> ~/java_ctx/context.json
@@ -360,7 +394,7 @@ for v in B C BC; do
   ~/venv_vllm/bin/python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir ~/eval_results_java_llm/contrast273 --n 1 --java --prompt-version 1 \
       --max-prompt-tokens 4096 --max-model-len 8192 --max-new-tokens 512 --out-dir ~/eval_ablation_java/qwen3coder_$v --context-variant $v --context-file ~/java_ctx/context.json
 done
-python scripts/thesis_analysis/java_ablation_report.py                                                   # -> docs/results/java_ablation_results.txt
+PYTHONPATH=. python scripts/thesis_analysis/java_ablation_report.py                                     # prints the table of docs/results/java_ablation_results.txt
 ```
 
 The failure output of the *old* test cannot contain the repaired code; definitions come from non-test source only; `build` reports how often the reference appears verbatim in the added context.
@@ -436,10 +470,35 @@ python scripts/delegation/results_table.py                                      
 python scripts/delegation/frozen_round2_report.py                                                   # docs/results/delegation_frozen_round2.md
 ```
 
+Reports over many runs (they read the run registry that `batch_report.py` builds): `scripts/delegation/aggregate.py` (by project and arm), `call_breakdown.py` (where the strong model's calls go), `routing_breakdown.py`
+(what is sent to the delegate), `token_report.py`, `solo_baseline.py`, `delegate_units.py`, `repeat_summary.py`. Earlier pilots used synthetic projects: `python scripts/delegation/prepare_task.py synth <task id> [<project>]`, checked with `verify_task.py <task id>`.
+
 The seven projects and commit pairs of the second round with the frozen tool are in `docs/results/delegation_frozen_round2_commits.json`; the sub-agents' token counts come from their saved transcripts. Tool descriptions,
 prompts (fixed before the first run) and the design: `docs/delegation_tools.md`, `docs/delegation_prompts/`, `docs/delegation_experiment_plan.md`.
 
 ---
+
+## 14. Which script produces which result file
+
+Every file in `docs/results/` is written or printed by one of these scripts, or (marked *assembled*) put together from the output of the commands of the step in the last column. Run that step first; `PYTHONPATH=.` and the interpreter are as in the step:
+
+| result file(s) | script | step |
+|---|---|---|
+| `bleu_codebleu_recomputed.md`, `python_llm_bleu_codebleu.txt` | `scripts/thesis_analysis/recompute_bleu_codebleu.py ft|llm`, `bleu_codebleu_report.py`, `python_codebleu_llm.py` | 4, 8 |
+| `paid_models_results.txt`, `paid_models_cost.txt`, `paid_models_summary.md` | `paid_models_report.py`, `paid_cost_report.py`, `paid_models_summary_md.py` | 9 |
+| `contrast300_openrouter_results.txt` | assembled from the `plausibility_v3.json` of the OpenRouter runs (`plausibility_test`, step 9) | 9 |
+| `ablation_qwen_results.txt`, `agent_vs_ablation_results.txt` | `ablation_report.py`, `agent_vs_ablation.py` | 11, 12 |
+| `java_ablation_results.txt` | `java_ablation_report.py` | 11 |
+| `java_contrast273_results.txt`, `java_contrast273_em.txt`, `java_contrast273_bleu_codebleu*.txt`, `java_contrast257_bleu_codebleu.txt`, `java_contrast273_inkling.txt` | `java_report.py`, `java_em.py`, `java_codebleu.py` (+ `write_java_bleu_docs.py`), `java_inkling_report.py` | 10 |
+| `published_topk_scores.txt` | `published_topk_scores.py` | 10 |
+| `tarbench_cut_codet5p.txt` | `score_java_predictions.py`, `java_plausibility` | 10 |
+| `inkling_low_vs_medium.txt` | `inkling_effort_compare.py` | 8 |
+| `python_inkling_plausibility.txt` | assembled from the `plausibility_v3.json` of the Inkling runs (`plausibility_test`, step 8) | 8 |
+| `reasoning_sweep.md`, `inkling_token_limit.txt` | `reasoning_sweep_report.py` | 8b |
+| `agent_sibling_safe_results.txt`, `agent_step_limit_results.txt`, `java_agent_results.txt`, `inkling_agent_*.md/txt`, `agent_vs_no_agent_summary.txt` | `agent_python_40_vs_80.py`, `java_agent_report.py`, `agent_weakening_check.py` (the summary is assembled from these tables) | 12 |
+| `delegation_frozen_round2.md` | `scripts/delegation/frozen_round2_report.py` | 13 |
+| `delegation_all_runs_aggregate.md`, `delegation_ledger_work.md`, `delegation_routing_breakdown.md`, `delegation_pilots_report.md`, `delegation_ideal_scenario.md`, `solo_baseline.md` and the other `delegation_*.md` | `aggregate.py`, `call_breakdown.py`, `routing_breakdown.py`, `token_report.py`, `delegate_units.py`, `solo_baseline.py` | 13 |
+| `trainfrac_curve.json` | `build_trainfrac_curve.py` | 6 |
 
 ## Tests and notes
 
