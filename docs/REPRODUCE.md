@@ -7,10 +7,9 @@ and `PIPELINE_NOTES.md`. Steps 1-5 are the core (data → fine-tuned models → 
 
 - Commands run from the PyTaRGET directory (`cd ~/PyTaRGET`) with the main environment active, unless a step names another interpreter.
 - Scripts expect their inputs and outputs under `$HOME` with the names below. If you keep another layout, symlink it.
-- Every long step is **resumable**: start the same command again. Stages that a Slurm time limit stopped exit with status **75**: submit them again.
-- `sbatch` lines are the Slurm form; each has a plain `python` equivalent (`slurm/run_stage.py`, the module commands) for a workstation. Partitions and GPU names (`gpu`, `amd`, `h200-141g`) are those of the Helios cluster:
-  change `#SBATCH -p` and `--gres` to your own cluster. `slurm/env.sh` holds the defaults (`CSV`, `OUT`, `PY`).
-- **Third-party code runs in steps 2, 5, 8, 11 and 12** (cloned repositories, their tests, model-written code). Use a disposable environment.
+- Every long step is **resumable**: start the same command again. A stage that is interrupted (SIGTERM, Ctrl-C) saves its state and exits with status **75**: run the same command again.
+- Adapt paths, parallelism and hardware to your machine: all commands are plain shell and Python. `slurm/run_stage.py` is the command-line entry for the fine-tuning stages (it lives in `slurm/` for historical reasons and needs no scheduler).
+- **Third-party code runs in steps 2, 5, 8, 10, 11 and 12** (cloned repositories, their tests, model-written code). Use a disposable environment (a container or a throw-away VM).
 - Never put tokens in a file under the repository. The scripts read `GITHUB_TOKEN` from the environment, the OpenRouter key from `~/.config/openrouter/key` (mode 600), and a Hugging Face token from `~/.cache/huggingface/token`.
 
 | path under `$HOME` | content |
@@ -39,8 +38,7 @@ git clone https://github.com/andkuzm/PyTaRGET.git ~/PyTaRGET && cd ~/PyTaRGET &&
 python -m pytest -q --ignore=tests/test_find_repaired_cases_integration.py     # about 6 min
 ```
 
-On the cluster the scripts use `~/venv3.12/bin/python` (set `PY=` in the environment to use another interpreter; `slurm/env.sh`). Models are downloaded from Hugging Face on first use
-(`salesforce/codet5p-770m`, `uclanlp/plbart-base`, `salesforce/codegen-350M-multi`); the sbatch scripts set `HF_HUB_OFFLINE=1`, so run each stage once with network access or copy `~/.cache/huggingface`.
+Models are downloaded from Hugging Face on first use (`salesforce/codet5p-770m`, `uclanlp/plbart-base`, `salesforce/codegen-350M-multi`). The commands below use `python` for the main environment; activate it first (`source venv/bin/activate`).
 
 **Java metrics environment** (Java BLEU/CodeBLEU need tree-sitter 0.20.1, which conflicts with the main environment; checked to be sufficient):
 
@@ -48,8 +46,17 @@ On the cluster the scripts use `~/venv3.12/bin/python` (set `PY=` in the environ
 python3 -m venv ~/tarVenv && ~/tarVenv/bin/pip install tree-sitter==0.20.1 numpy nltk setuptools     # setuptools provides distutils on Python 3.12
 ```
 
-**vLLM environment** (local models):  `sbatch slurm/install_vllm.sbatch` → `~/venv_vllm`.
-**Inkling environment** (vLLM nightly + the Inkling-2-Mini weights): `sbatch slurm/install_inkling.sbatch` → `~/venv_inkling`.
+**vLLM environment** (local models; needs a GPU): `python3 -m venv ~/venv_vllm && ~/venv_vllm/bin/pip install vllm`.
+**Inkling environment** (a vLLM nightly that knows Inkling-2-Mini, then the weights; versions of the thesis runs):
+
+```bash
+python3 -m venv ~/venv_inkling && ~/venv_inkling/bin/pip install -q --upgrade pip uv
+~/venv_inkling/bin/uv pip install --python ~/venv_inkling/bin/python -U "vllm==0.34.1rc1.dev167+ga53e0a051" --prerelease=allow \
+    --extra-index-url https://wheels.vllm.ai/nightly/cu132 --extra-index-url https://download.pytorch.org/whl/cu132 --index-strategy unsafe-best-match
+~/venv_inkling/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download('thinkingmachines/Inkling-2-Mini')"
+```
+
+(The nightly wheel index only keeps recent builds; if that exact build is gone, take the nearest nightly that lists `inkling` among the model files of `vllm`.)
 **Agent environment**: `python3 -m venv ~/venv_agent && ~/venv_agent/bin/pip install mini-swe-agent==2.4.6` (the version of the thesis runs).
 
 **Java toolchain** (Java plausibility, agents, delegation): JDK 8, 11, 17 and 21 and Maven 3.9, anywhere, listed in `~/tools/java/java_homes.json`:
@@ -88,7 +95,7 @@ Starting at 1,000 KB skips repositories under 1 MB, which are almost all without
 Outputs, named `<name>_<revision>` (revision `pr59`, the constant `PIPELINE_FIX_REVISION` in `GitHubSearch.py`):
 `annotated_cases_v2_pr59.csv` (the dataset), `processed_repositories_v2_pr59.txt` (resume file), `annotated_cases_v2_pr59_funnel.csv` (where cases were lost), `repos_v2_pr59/` (clones), `band_v2_pr59.txt` (current band).
 
-- **Stop and continue**: Ctrl-C or `kill -INT <pid>` (or `timeout -s INT 80000 python ...`); the same command continues. Run it as a Slurm job of 24 h with `#SBATCH --signal=B:USR1@120` and forward the signal as SIGINT.
+- **Stop and continue**: Ctrl-C, `kill -INT <pid>` or `timeout -s INT <seconds> python ...` stops it cleanly (workers finish their commit pair and save their state); the same command continues. Run it under `tmux`, `screen` or `nohup`.
 - **Mining is not repeatable bit for bit**: the GitHub search results and the repositories change. A new run gives a different (similar) dataset; to reproduce the thesis numbers use the dataset files of the thesis.
 - **Report**: `python data_processing/funnel_report.py annotated_cases_v2_pr59_funnel.csv` (table per tenth of the history; `--repos` per repository). The funnel file has repeated header rows from parallel workers; the report skips them.
   Its counts do not add up to the dataset (reasons in `PIPELINE_NOTES.md`): do not quote it as the dataset's funnel.
@@ -123,7 +130,7 @@ sha256sum -c ~/release/annotated_cases_v2_pr59_public.zip.sha256
 - In **every column**: GitHub, Anthropic, OpenRouter, OpenAI, Hugging Face, AWS, Slack and Google keys, and private-key blocks, are replaced by `...<REDACTED>` (patterns in `scrub_cases.py`, `rules()`).
   A few rows therefore differ from the file the thesis experiments read in their `annotated_code` (model input): the report lists them in `rows_with_changed_model_input`; they are example keys in third-party code.
 - The scrubber **checks its own output**: every changed cell is matched against all rules again and the run fails if a rule still matches.
-- Not removed: paths of the cluster's shared software (`/gpfs/space/software/...`), which name no person, and placeholders that are too short to be a real key (for example `sk-abc123`).
+- Not removed: paths of the mining machine's shared software directories (`/gpfs/.../software/...`), which name no person, and placeholders that are too short to be a real key (for example `sk-abc123`).
 - **Filter first, scrub second.** Filtering the *scrubbed* 16,914-case file gives `16914 → 14409 → 14358 → 14085` (checked), five cases fewer than the thesis dataset: the scrub makes some final error lines equal that
   differed only in the worker's directory, so the cap merges a few more groups. To get exactly the 14,090 cases of the experiments, scrub the filtered file instead (`scrub_cases.py annotated_cases_v2_pr59_filtered_cap_clean.csv
   annotated_cases_v2_pr59_filtered_cap_clean_public.csv`); the rows are the same, with the same replacements. Share both files.
@@ -133,20 +140,21 @@ sha256sum -c ~/release/annotated_cases_v2_pr59_public.zip.sha256
 
 ```bash
 export CSV=$HOME/annotated_cases_v2_pr59_filtered_cap_clean.csv
-# smoke test (162 cases, 1 epoch, 20 test cases; shows time and memory per stage):  sbatch --gres=gpu:h200-141g:1 slurm/smoke.sbatch
+# smoke test first (a 162-case sample, 1 epoch, 20 test cases; prints time and memory per stage):
+python slurm/run_stage.py smoke --model codet5p
 
-# global split  -> ~/eval_results            (default OUT)
-slurm/submit_pipeline.sh --gpu h200-141g codet5p plbart codegen
 # per-project split (the TaRGet paper's split) -> ~/eval_results_perproject; the main results
-OUT=$HOME/eval_results_perproject SPLIT_MODE=per_project slurm/submit_pipeline.sh --gpu h200-141g codet5p plbart codegen
+export OUT=$HOME/eval_results_perproject SPLIT_MODE=per_project
+for model in codet5p plbart codegen; do
+  for stage in encode train test; do python slurm/run_stage.py $stage --model $model; done
+done
+
+# global split -> ~/eval_results
+OUT=$HOME/eval_results SPLIT_MODE=global python slurm/run_stage.py encode --model codet5p     # then train, test; the same for plbart and codegen
 ```
 
-`submit_pipeline.sh` submits `encode` (CPU, 8 CPUs and 96 GB, tokenizes and splits) → `train` → `test` per model as chained jobs; `--dry-run` prints the `sbatch` lines, `--from train` or `--from test` starts later.
-Without Slurm, the same three stages one after the other:
-
-```bash
-for stage in encode train test; do SPLIT_MODE=per_project OUT=$HOME/eval_results_perproject python slurm/run_stage.py $stage --model codet5p; done
-```
+`encode` tokenizes and splits (it reads the whole CSV into memory: plan for roughly 64-96 GB of RAM for the 6.6 GB file; this is an estimate), `train` fine-tunes on one GPU (the thesis used 80-141 GB cards; lower `--batch-size` for less memory),
+`test` generates the 20 candidates per case and scores them. The three models are independent: run them in parallel on different GPUs if you have them.
 
 Settings (defaults of `run_stage.py`; `--help` lists all): train share 0.8, beam 20, up to 10 epochs, batch 8, learning rate 5e-5, early stop after 3 epochs without improvement, input window 1,024 tokens for CodeT5+ and PLBART and
 CodeGen's own 2,048. Interrupted training continues from `checkpoint-last` and ends with the weights of an uninterrupted run; `--restart` ignores saved state.
@@ -163,8 +171,6 @@ the result is in `docs/results/bleu_codebleu_recomputed.md` (made by `scripts/th
 ## 5. Plausibility: do the repaired tests pass?
 
 ```bash
-OUT=$HOME/eval_results_perproject sbatch --dependency=afterok:<test job ids> slurm/plausibility.sbatch        # Slurm, 8 CPUs, up to 20 h, resumable
-# or directly:
 python -m data_processing.plausibility_test --results ~/eval_results_perproject --models codet5p plbart codegen \
     --workdir /tmp/plausibility --workers 4 --k 5 --span-control --out-name plausibility_v3.json
 ```
@@ -184,10 +190,13 @@ python -m data_processing.plausibility_test <splits/test.json> <test_predictions
 ## 6. Training-size experiment (the paper's RQ3.1)
 
 ```bash
-python -m data_processing.make_trainfrac_dirs --src ~/eval_results_perproject --out ~/eval_results_perproject_trainfrac     # add --drop-train-only for the "20% (v2)" point
-for pct in 20 40 60 80; do
-  OUT=$HOME/eval_results_perproject_trainfrac/$pct SPLIT_MODE=per_project slurm/submit_pipeline.sh --from train --gpu h200-141g codet5p plbart codegen
-done                                   # the 20% (v2) point: sbatch --export=ALL,MODEL=codet5p slurm/trainfrac20_v2.sbatch  (one job per model)
+python -m data_processing.make_trainfrac_dirs --src ~/eval_results_perproject --out ~/eval_results_perproject_trainfrac      # builds 20, 40, 60, 80 (no re-tokenizing)
+for pct in 20 40 60 80; do for model in codet5p plbart codegen; do for stage in train test; do
+  OUT=$HOME/eval_results_perproject_trainfrac/$pct SPLIT_MODE=per_project python slurm/run_stage.py $stage --model $model
+done; done; done
+# the "20% (v2)" point: projects without validation or test cases are dropped first; one model at a time
+python -m data_processing.make_trainfrac_dirs --src ~/eval_results_perproject --out ~/eval_results_perproject_trainfrac_v2 --models codet5p --fractions 0.2 --drop-train-only
+for stage in train test; do OUT=$HOME/eval_results_perproject_trainfrac_v2/20 SPLIT_MODE=per_project python slurm/run_stage.py $stage --model codet5p; done
 python -I scripts/thesis_analysis/trainfrac_status.py --link                       # state, and the layout ~/eval_trainfrac_plaus/<model>_f<N>/0.8
 python -m data_processing.plausibility_test --results ~/eval_trainfrac_plaus --models codet5p_f20 codet5p_f40 codet5p_f60 codet5p_f80 \
     --workdir /tmp/plaus_trainfrac --workers 3 --k 5 --span-control --out-name plausibility_v3.json          # repeat for plbart_f*, codegen_f*
@@ -200,6 +209,8 @@ The training set keeps the **newest** commits of every project until about the f
 
 ```bash
 python -m data_processing.build_matched_split --results ~/eval_results_perproject --out ~/eval_results_perproject_llm/matched    # cases all three models can encode (1,155)
+# the whole per-project test set with a 32,768-token window, so (almost) no case is dropped for length ("full"):
+OUT=$HOME/eval_results_perproject_fullctx SPLIT_MODE=per_project python slurm/run_stage.py encode --model codet5p --max-length 32768
 ```
 
 The prompted models (steps 8-10) are run on this matched set (`matched`), on the whole per-project test set (`full`, prompts up to 24,000 tokens), and on a **contrast subset** of 300 cases: half that at least one of five models solved
@@ -215,14 +226,20 @@ This needs `plausibility_v3.json` of the five models: the three fine-tuned ones 
 ## 8. Prompted models, local (vLLM)
 
 ```bash
-# Qwen3-Coder-30B-A3B and gpt-oss-20b, 5 candidates at temperature 0.7, on a test set (Slurm, one H200, resumable)
-sbatch --export=ALL,SPLIT_DIR=$HOME/eval_results_perproject_llm/matched,OUT_ROOT=$HOME/eval_results_perproject_llm/matched,MAX_PROMPT=4096,MAX_LEN=8192 slurm/run_llm.sbatch
-# the same without Slurm (venv_vllm):
+# Qwen3-Coder-30B-A3B and gpt-oss-20b, 5 candidates at temperature 0.7, on a test set (one GPU with about 80 GB or more, resumable);
+# <dir> = ~/eval_results_perproject_llm/matched, and the same for ~/eval_results_perproject_llm/full (prompts up to 24,000 tokens: --max-prompt-tokens 24000 --max-model-len 32768)
 ~/venv_vllm/bin/python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir <dir with splits/test.json> --out-dir ~/eval_llm/qwen3coder \
     --n 5 --prompt-version 1 --max-prompt-tokens 4096 --max-model-len 8192 --max-new-tokens 512
 ~/venv_vllm/bin/python -m data_processing.vllm_run --model openai/gpt-oss-20b --split-dir <dir> --out-dir ~/eval_llm/gptoss20b \
     --n 5 --prompt-version 1 --max-prompt-tokens 4096 --max-model-len 8192 --max-new-tokens 2048 --reasoning-effort low --reindent
-sbatch slurm/inkling_full.sbatch        # Inkling-2-Mini (venv_inkling), effort low and medium: Java contrast273, then the full Python test set (EFFORT=low|medium)
+
+# Inkling-2-Mini (venv_inkling), effort low and medium: Java contrast273 (1 candidate), then the full Python test set (5 candidates)
+for effort in low medium; do
+  ~/venv_inkling/bin/python -m data_processing.vllm_run --model thinkingmachines/Inkling-2-Mini --prompt-version 1 --reasoning-effort $effort --max-new-tokens 12288 --max-model-len 40960 \
+      --split-dir ~/eval_results_java_llm/contrast273 --out-dir ~/eval_inkling/java273_$effort --n 1 --max-prompt-tokens 4096 --java
+  ~/venv_inkling/bin/python -m data_processing.vllm_run --model thinkingmachines/Inkling-2-Mini --prompt-version 1 --reasoning-effort $effort --max-new-tokens 12288 --max-model-len 40960 \
+      --split-dir ~/eval_results_perproject_fullctx/codet5p/0.8 --out-dir ~/eval_inkling/python_full_$effort --n 5 --max-prompt-tokens 24000 --chunk 96
+done
 ```
 
 Scoring needs a layout `~/eval_llm_plaus/<name>/0.8/` with `splits/test.json` and `test_predictions.json` (links are enough):
@@ -236,7 +253,7 @@ python -m data_processing.plausibility_test --results ~/eval_llm_plaus --models 
 ```
 
 Options that were used in the thesis: `--prompt-version 1` (default), `--max-prompt-tokens`, `--reindent`, `--java` for TaRBench rows, `--context-variant B|C|BC --context-file` (step 11). Model-specific fixes
-(gpt-oss's `assistantfinal` answers, effort `low`) are in `llm_test.py` and `vllm_run.py`; the effort was chosen on 150 **validation** cases, never on the test set (`slurm/reasoning_sweep.sbatch`, `docs/results/reasoning_sweep.md`).
+(gpt-oss's `assistantfinal` answers, effort `low`) are in `llm_test.py` and `vllm_run.py`; the effort was chosen on 150 **validation** cases, never on the test set (`docs/results/reasoning_sweep.md`; the sweep ran each effort with `vllm_run` on 150 validation cases and one candidate).
 Reports: `docs/results/python_llm_bleu_codebleu.txt`, `python_inkling_plausibility.txt`, `inkling_low_vs_medium.txt`.
 
 ## 9. Prompted models through OpenRouter
@@ -273,7 +290,7 @@ python -m data_processing.build_java_contrast_subset --bench ~/references/TaRGet
 GITHUB_TOKEN=$(gh auth token) python -m data_processing.build_java_contrast273 --src ~/eval_results_java_llm/contrast300 --out ~/eval_results_java_llm/contrast273   # without LGPL projects, for hosted models
 ```
 
-**Check our Java plausibility runner against the authors' verdicts** (66 of 66 agreed; network, Maven, JDKs; not on a login node):
+**Check our Java plausibility runner against the authors' verdicts** (66 of 66 agreed; needs network, Maven and the JDKs):
 
 ```bash
 python -m data_processing.java_plausibility --bench ~/references/TaRGet_Results_download/TaRGet_Results/Best_on_TaRBench \
@@ -302,9 +319,11 @@ ONLY_PASSING_REFERENCE=1 BLEU_JSONL=/tmp/java257.jsonl PYTHONPATH=. ~/tarVenv/bi
 
 ```bash
 python -m data_processing.build_tarbench_experiment --out ~/eval_tarbench_cut --model codet5p --train-cases 8613
-sbatch --export=ALL,MODEL=codet5p slurm/tarbench_cut.sbatch           # train on the newest 8,613 cases, 20 candidates for their whole test set
+for stage in train test; do OUT=$HOME/eval_tarbench_cut python slurm/run_stage.py $stage --model codet5p; done      # train on the newest 8,613 cases, 20 candidates for their whole test set
 PYTHONPATH=. ~/tarVenv/bin/python scripts/thesis_analysis/score_java_predictions.py ~/eval_tarbench_cut/codet5p/0.8 20     # Java BLEU / CodeBLEU / EM
-python3 -I scripts/thesis_analysis/make_java_plaus_sample.py 600 && sbatch slurm/java_plausibility_tarbench_cut.sbatch        # plausibility on a random sample of 600 cases
+python3 -I scripts/thesis_analysis/make_java_plaus_sample.py 600                                                          # a random sample of 600 test cases (seed 7)
+D=~/eval_tarbench_cut/codet5p/javaplaus_N600
+PYTHONPATH=. python -u -m data_processing.java_plausibility --split-dir $D --predictions $D/test_predictions.json --out $D/java_plausibility.json --workdir /tmp/jplaus_cut --workers 4 --max-rank 5
 ```
 
 ## 11. Context ablation: which extra information helps?
@@ -314,12 +333,20 @@ Variants: **A** baseline prompt, **B** + the failure output of the broken test, 
 ```bash
 # Python (300-case contrast subset): clones about 100 projects partially, a few minutes
 python -m data_processing.context_ablation build --split-dir ~/eval_results_perproject_llm/contrast300 --out ~/eval_ablation/context.json --workdir /tmp/ablation
-sbatch --export=ALL,CONTEXT_FILE=$HOME/eval_ablation/context.json slurm/run_ablation_qwen.sbatch        # A, B, C, BC with Qwen3-Coder, prompt budget 6,144 tokens in all runs
+for v in A B C BC; do                                                                                    # Qwen3-Coder, one candidate, the same prompt budget (6,144 tokens) in all four runs
+  extra=""; [ $v != A ] && extra="--context-variant $v --context-file $HOME/eval_ablation/context.json"
+  ~/venv_vllm/bin/python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir ~/eval_results_perproject_llm/contrast300 --n 1 --prompt-version 1 \
+      --max-prompt-tokens 6144 --max-model-len 8192 --max-new-tokens 512 --out-dir ~/eval_ablation/qwen3coder_$v $extra
+done
 python scripts/thesis_analysis/prep_ablation_plaus.py <run dir name under ~/eval_ablation>...            # layouts for plausibility (step 5 command); then
 python -I scripts/thesis_analysis/ablation_report.py                                                     # -> docs/results/ablation_qwen_results.txt
 # Java (273 cases): needs Maven online for the failure output
-sbatch -p amd slurm/build_java_context.sbatch                                                            # -> ~/java_ctx/context.json
-sbatch --dependency=afterok:<context job> slurm/run_java_ablation_qwen.sbatch
+PYTHONPATH=. python -u -m data_processing.java_context build --split-dir ~/eval_results_java_llm/contrast273 --out ~/java_ctx/context.json \
+    --workdir ~/java_ctx/work --m2 ~/java_ctx/m2 --workers 4                                              # -> ~/java_ctx/context.json
+for v in B C BC; do
+  ~/venv_vllm/bin/python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir ~/eval_results_java_llm/contrast273 --n 1 --java --prompt-version 1 \
+      --max-prompt-tokens 4096 --max-model-len 8192 --max-new-tokens 512 --out-dir ~/eval_ablation_java/qwen3coder_$v --context-variant $v --context-file ~/java_ctx/context.json
+done
 python scripts/thesis_analysis/java_ablation_report.py                                                   # -> docs/results/java_ablation_results.txt
 ```
 
@@ -328,22 +355,41 @@ Details of the design: `docs/ablation_plan.md`.
 
 ## 12. Agents: a model with a shell, offline
 
-mini-SWE-agent with Qwen3-Coder-30B-A3B or Inkling-2-Mini works in a **leak-safe workspace**: the project at the repaired commit with the broken test restored, history removed, no network (private network namespace), the agent's file system hidden from your home and tokens.
-Cases come from the first 100 of a seed-7 shuffle of the contrast subsets.
+mini-SWE-agent with Qwen3-Coder-30B-A3B or Inkling-2-Mini works in a **leak-safe workspace**: the project at the repaired commit with the broken test restored, history removed, no network (the whole job runs in a private network namespace),
+and the agent's file system hidden from your home directory and tokens. Cases come from the first 100 of a seed-7 shuffle of the contrast subsets. Needs a Linux kernel with user namespaces (`unshare -rn`) and a GPU.
 
 ```bash
 # Python (sibling-safe: all other tests changed by the repair are put back to their broken version, so they cannot be copied)
-sbatch -p amd slurm/prep_agent_python.sbatch                       # workspaces + one virtualenv per project (needs network)
-sbatch slurm/run_agent_qwen.sbatch                                 # the agent job (GPU, offline); MAX_CASES=3 for a trial
-PYTHONPATH=. python scripts/agent/score_layout.py ~/eval_results_perproject_llm/contrast300 ~/agent_work3 ~/eval_agent/qwen3coder_sibling_safe_80 ~/eval_agent_plaus/qwen3coder_sibling_safe_80
-sbatch --export=ALL,NAME=<run name> slurm/score_agent_inkling.sbatch   # plausibility of the agent's final test function
+PYTHONPATH=. python scripts/agent/prepare_cases.py --split-dir ~/eval_results_perproject_llm/contrast300 --root ~/agent_work3 --n 100 --sibling-safe   # workspaces + one virtualenv per project; needs network
 
-# Java (Maven offline; other tests of the module stay repaired because the module must compile)
+# the agent run: vLLM and the agent both inside a private network namespace (no internet; they talk over the loopback)
+export PYTHONPATH=$PWD HF_HUB_OFFLINE=1 PATH=$HOME/venv_vllm/bin:$PATH OUT=$HOME/eval_agent/qwen3coder_sibling_safe_80 SPLIT_DIR=$HOME/eval_results_perproject_llm/contrast300 ROOT=$HOME/agent_work3
+mkdir -p $OUT; export SPLIT_DIR ROOT OUT
+unshare -rn bash -c '
+  ip link set lo up
+  vllm serve Qwen/Qwen3-Coder-30B-A3B-Instruct --served-model-name qwen3-coder --port 8000 --max-model-len 65536 --gpu-memory-utilization 0.90 \
+      --enable-auto-tool-choice --tool-call-parser qwen3_coder > "$OUT/vllm.log" 2>&1 &
+  server=$!
+  until python3 -c "import urllib.request;urllib.request.urlopen(\"http://localhost:8000/v1/models\",timeout=3)" 2>/dev/null; do sleep 10; done      # the model loads for several minutes
+  ~/venv_vllm/bin/python scripts/agent/run_cases.py --split-dir "$SPLIT_DIR" --root "$ROOT" --out "$OUT" --workers 6 --step-limit 80     # --limit 3 for a trial
+  kill $server'
+
+# score: the agent's final test function replaces the broken one, then the usual plausibility run
+PYTHONPATH=. python scripts/agent/score_layout.py ~/eval_results_perproject_llm/contrast300 ~/agent_work3 $OUT ~/eval_agent_plaus/qwen3coder_sibling_safe_80
+python -m data_processing.plausibility_test --results ~/eval_agent_plaus --models qwen3coder_sibling_safe_80 --workdir /tmp/agentplaus --workers 4 --k 1 --span-control --out-name plausibility_v3.json
+```
+
+For Inkling-2-Mini serve `thinkingmachines/Inkling-2-Mini --served-model-name inkling` from `~/venv_inkling` with `--reasoning-parser inkling --tool-call-parser inkling --default-chat-template-kwargs '{"reasoning_effort": "low"}'` and run
+`run_cases.py ... --model hosted_vllm/inkling --config mini_inkling.yaml`.
+
+```bash
+# Java (Maven offline; the other tests of the module stay repaired because the module must compile)
 PYTHONPATH=. python scripts/agent/prepare_cases_java.py --root ~/agent_java --n 60       # workspaces + one online run of the broken test (fills the Maven cache)
 PYTHONPATH=. python scripts/agent/warm_cases_java.py --root ~/agent_java                  # downloads what only a running test needs
-sbatch slurm/run_agent_java_qwen.sbatch
+python scripts/agent/reset_workspaces_java.py ~/agent_java                                # before every run: start from the snapshot
+#   then the same unshare block as above with scripts/agent/run_cases_java.py --split-dir ~/eval_results_java_llm/contrast300 --root ~/agent_java --out ~/eval_agent/java_qwen3coder
 PYTHONPATH=. python scripts/agent/java_agent_score.py --root ~/agent_java --agent-out ~/eval_agent/java_qwen3coder --out ~/eval_agent_plaus/java_qwen3coder.json --workdir /tmp/jwork
-# variant without the repaired sibling tests (removes them and keeps only cases that still compile): see the docstring of scripts/agent/prepare_cases_java_nosib.py
+# variant without the repaired sibling tests (removes them and keeps the cases that still compile): see the docstring of scripts/agent/prepare_cases_java_nosib.py
 ```
 
 Step limit 40 versus 80 calls: `docs/results/agent_step_limit_results.txt` (`scripts/thesis_analysis/agent_python_40_vs_80.py`, `java_agent_report.py`). Summary of agent against prompt-only models: `docs/results/agent_vs_no_agent_summary.txt`.
@@ -355,7 +401,17 @@ Task: a Java/Maven project at a commit with its main source updated and the **ol
 or through a one-call tool `tools/repair` that hands the failing test files to a cheaper, local model (Inkling-2-Mini in an offline sandbox), checks the result by running the tests and reviews it for weakened tests (**delegate**). Needs Claude Code; the delegate runs on a GPU.
 
 ```bash
-sbatch slurm/agent_server.sbatch                                   # the local delegate (vLLM + mini-SWE-agent, no network); one such job at a time
+# the local delegate: Inkling-2-Mini served by vLLM and driven by mini-SWE-agent, inside a private network namespace; the tools talk to it through files in a queue directory.
+# Keep it running in a terminal; one delegate at a time.
+export QUEUE=$HOME/delegation_exp/agent_queue M2=$HOME/delegation_exp/m2_delegate PYTHONPATH=$PWD HF_HUB_OFFLINE=1 PATH=$HOME/venv_inkling/bin:$PATH
+mkdir -p $QUEUE && cp -r $HOME/delegation_exp/m2 $M2          # a private copy of the Maven cache: commands chosen by the model cannot alter the cache the scorer uses
+unshare -rn bash -c '
+  ip link set lo up
+  vllm serve thinkingmachines/Inkling-2-Mini --served-model-name inkling --port 8000 --max-model-len 262144 --gpu-memory-utilization 0.90 \
+      --reasoning-parser inkling --enable-auto-tool-choice --tool-call-parser inkling --default-chat-template-kwargs "{\"reasoning_effort\": \"low\"}" > "$QUEUE/vllm.log" 2>&1 &
+  until python3 -c "import urllib.request;urllib.request.urlopen(\"http://localhost:8000/v1/models\",timeout=3)" 2>/dev/null; do sleep 10; done
+  ( while true; do date +%s > "$QUEUE/alive"; sleep 20; done ) &
+  python scripts/agent/delegate_worker.py "$QUEUE" "$M2"'
 # a task from a TaRBench commit pair (aCommit = the update, bCommit = its parent); runs builds only inside the sandbox
 python scripts/delegation/new_task.py fresh_exp4j fasseg/exp4j 377eb0cb913ee9445f8b3773b5368ee078140c74 1640d4f52d6a2d6297b1f35a4899148df96d417c
 python scripts/delegation/launcher.py new-run fresh_exp4j solo 1                                   # prints the run directory with prompt.md

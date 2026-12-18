@@ -9,7 +9,7 @@ The repository covers everything from raw data to the numbers in the thesis:
 |---|---|---|
 | **1. Mining** | finds broken → repaired Python tests in the history of GitHub projects | `repository_search/run_bands.py`, `repository_search/GitHubSearch.py` |
 | **2. Filtering** | removes near-duplicate and non-repair cases (16,914 → 14,090) | `data_processing/filter_cases.py` |
-| **3. Fine-tuning** | CodeT5+, PLBART, CodeGen on a commit-based split | `slurm/run_stage.py`, `slurm/submit_pipeline.sh` |
+| **3. Fine-tuning** | CodeT5+, PLBART, CodeGen on a commit-based split | `slurm/run_stage.py` |
 | **4. Prompting** | local models (vLLM) and OpenRouter models, with and without extra context | `data_processing/vllm_run.py`, `data_processing/openrouter_run.py` |
 | **5. Evaluation** | EM, BLEU, CodeBLEU and *plausible repair* (the repaired test is executed) | `data_processing/plausibility_test.py`, `data_processing/java_plausibility.py` |
 | **6. Agents and delegation** | agentic repair in a sandbox; a strong model delegating test repair to a cheaper one | `scripts/agent/`, `scripts/delegation/` |
@@ -19,11 +19,10 @@ Numbers and their provenance are in [`PIPELINE_NOTES.md`](PIPELINE_NOTES.md) and
 
 ## Requirements
 
-- Linux, Python **3.12 or newer**, `git`. A GPU (24 GB or more; the thesis used H200 / A100 80 GB) for fine-tuning and local models; mining and plausibility need only CPUs.
+- Linux, Python **3.12 or newer**, `git`. A GPU for fine-tuning and local models (the thesis used cards with 80-141 GB; lower the batch size for less); mining and plausibility need only CPUs.
 - Mining, plausibility and the agents **clone third-party repositories and run their code and model-written code**. Run them in a disposable environment
-  (a Slurm job, a container), never on a login node and never with credentials in your environment.
-- The scripts were written for a Slurm cluster (the University of Tartu *Helios* cluster) and use `$HOME` as the root for data and results.
-  Everything is resumable; each command can be started again after an interruption. `docs/REPRODUCE.md` lists the directory layout.
+  (a container or a throw-away VM) and never with credentials in your environment.
+- The scripts use `$HOME` as the root for data and results; `docs/REPRODUCE.md` lists the directory layout. Everything is resumable: each command can be started again after an interruption.
 
 ## Install
 
@@ -43,7 +42,7 @@ Further environments (Java metrics, vLLM, agents) and the Java toolchain are des
 python -m pytest -q --ignore=tests/test_find_repaired_cases_integration.py
 ```
 
-The ignored file runs the miner on real repositories (about 12 minutes, needs network); run it in a Slurm job.
+The ignored file runs the miner on real repositories (about 12 minutes, needs network).
 
 ## The pipeline in six commands
 
@@ -69,7 +68,7 @@ cd ~ && PYTARGET_VERSION=v2 PYTARGET_REQUIRE_SOURCE_CHANGE=1 PYTARGET_ENV_FAILUR
 python data_processing/filter_cases.py ~/annotated_cases_v2_pr59.csv $CSV --cap 5 --steps same_pair_error_change_cap,environment_errors,non_repairs
 ```
 
-**3. Fine-tune and test one model** (encode → train → test; `slurm/submit_pipeline.sh` chains the three as Slurm jobs):
+**3. Fine-tune and test one model** (encode → train → test; `slurm/run_stage.py` is a plain Python script, it only lives in that folder):
 
 ```bash
 SPLIT_MODE=per_project python slurm/run_stage.py encode --model codet5p
@@ -91,7 +90,7 @@ python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --s
 python -m data_processing.openrouter_run --model particle-ai/particle-1:free --split-dir $OUT/codet5p/0.8 --out-dir $HOME/eval_or/particle1 --sample 300 --seed 7 --n 1
 ```
 
-**6. Java (TaRBench) for comparison**: plausibility with Maven and the Java CodeBLEU, see `docs/REPRODUCE.md` section 8.
+**6. Java (TaRBench) for comparison**: plausibility with Maven and the Java CodeBLEU, see `docs/REPRODUCE.md` section 10.
 
 ## The dataset
 
@@ -144,7 +143,7 @@ For Java the string `"ref"` as train size selects the Java prompt and the Java m
 repository_search/   mining: GitHubSearch.py (search), run_bands.py (size bands), main_repository_miner.py, repository_actions.py (checkout, run tests, annotate)
 data_processing/     encoding and splits (encode.py, encode_tune_test.py), training and testing (train.py, test.py, llm_test.py), metrics (CodeBLEU/, jCodeBLEU/),
                      plausibility (plausibility_test.py, java_plausibility.py), subsets (build_*_subset.py), context ablation, agent workspaces
-slurm/               sbatch scripts and run_stage.py (one stage of the pipeline); env.sh holds the defaults
+slurm/               run_stage.py (the command-line entry for one fine-tuning stage) and batch scripts for Slurm clusters (optional)
 scripts/agent/       agent runs in an offline sandbox (mini-SWE-agent)
 scripts/delegation/  delegation experiment: tasks, tools, scoring
 scripts/thesis_analysis/  report scripts that write docs/results/*
