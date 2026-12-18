@@ -148,7 +148,6 @@ sha256sum -c ~/release/mined_cases_public.zip.sha256
 - Not removed: paths of the mining machine's shared software directories (`/gpfs/.../software/...`), which name no person, and placeholders that are too short to be a real key (for example `sk-abc123`).
 - **Filter first, scrub second.** Filtering the *scrubbed* 16,914-case file gives `16914 → 14409 → 14358 → 14085` (checked), five cases fewer than the thesis dataset: the scrub makes some final error lines equal that
   differed only in the worker's directory, so the cap merges a few more groups. To get exactly the 14,090 cases of the experiments, scrub the filtered file instead (`scrub_cases.py filtered_cases.csv filtered_cases_public.csv`); the rows are the same, with the same replacements. Share both files.
-- The licence of the code in the cases is that of the source repositories (many are GPL or have no licence file); check it before publishing the data.
 
 ## 4. Fine-tune CodeT5+, PLBART and CodeGen
 

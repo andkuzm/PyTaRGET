@@ -162,7 +162,7 @@ docs/                REPRODUCE.md, plans, results/
   The differences are listed in `docs/thesis_references.md` and `PIPELINE_NOTES.md`.
 - Plausibility runs untrusted code; tests that fail for environment reasons (missing system libraries, network) are counted separately, not as model errors.
 
-## Licence and citation
+## Reference
 
-No licence file has been added yet; add one before redistributing. If you use the code or the data, cite the thesis and the TaRGet paper
-(A. S. Yaraghi, D. Holden, N. Kahani, L. Briand, *Automated Test Case Repair Using Language Models*, IEEE TSE 51(4), 2025).
+This work compares against: A. S. Yaraghi, D. Holden, N. Kahani, L. Briand, *Automated Test Case Repair Using Language Models*, IEEE Transactions on Software Engineering 51(4), 2025
+([arXiv:2401.06765](https://arxiv.org/abs/2401.06765)); the Java benchmark TaRBench and the authors' published predictions are used in `docs/REPRODUCE.md`, step 10.
