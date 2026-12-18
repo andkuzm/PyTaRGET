@@ -266,7 +266,8 @@ class GitHubSearch:
             page += 1
             self._rate_limit_sleep(response)
 
-    def find_and_process_repositories(self, stars=10, size_start=0, size_end=1_000_000):
+    def find_and_process_repositories(self, stars=10, size_start=0, size_end=1_000_000, search=True):
+        # search=False: only the repositories that are already in the processed file as unfinished (a replay, see run_bands.py --replay)
         self._run_count = 0
         self._dispatched = 0
         self._abort = False
@@ -312,7 +313,7 @@ class GitHubSearch:
                 print(f"Continuing {entry.name} after {entry.marker or 'its start'}")
                 self._dispatch(entry.name)
 
-            for query_base in license_filters:
+            for query_base in (license_filters if search else []):
                 self._search_size_range(query_base, size_start, size_end, headers, processed_repos)
         except StopSearch as stop:
             print(f"Search stopped: {stop}")

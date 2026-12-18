@@ -1,0 +1,20 @@
+Java contrast subset: BLEU / CodeBLEU (jCodeBLEU, tarVenv), rank 1, on the 257 cases whose reference passes in our environment (128 solved / 129 unsolved), i.e. the cases of the plausibility tables and of the second EM table.
+Weighted with the population sizes 3468 / 3385. 'as is' = whitespace tokens like the pipeline; 'retok' = both sides split into identifiers/symbols. All 273 cases: java_contrast273_bleu_codebleu*.txt.
+Run: ONLY_PASSING_REFERENCE=1 PYTHONPATH=. ~/tarVenv/bin/python scripts/thesis_analysis/java_codebleu.py
+
+qwen3coder             as is  BLEU solved  66.4 unsolved  54.5 weighted  60.5 | CodeBLEU solved  76.8 unsolved  60.3 weighted  68.6
+qwen3coder             retok  BLEU solved  86.9 unsolved  68.4 weighted  77.8 | CodeBLEU solved  87.9 unsolved  68.2 weighted  78.2
+gpt-oss-20b            as is  BLEU solved  25.7 unsolved  11.1 weighted  18.5 | CodeBLEU solved  56.0 unsolved  36.7 weighted  46.5
+gpt-oss-20b            retok  BLEU solved  81.3 unsolved  65.8 weighted  73.6 | CodeBLEU solved  84.8 unsolved  62.7 weighted  73.9
+ernie-5.5-flash        as is  BLEU solved  90.0 unsolved  55.6 weighted  73.0 | CodeBLEU solved  91.9 unsolved  56.5 weighted  74.4
+ernie-5.5-flash        retok  BLEU solved  92.3 unsolved  62.2 weighted  77.4 | CodeBLEU solved  93.3 unsolved  59.6 weighted  76.7
+particle-1             as is  BLEU solved  88.9 unsolved  66.8 weighted  78.0 | CodeBLEU solved  91.0 unsolved  70.8 weighted  81.0
+particle-1             retok  BLEU solved  94.8 unsolved  73.2 weighted  84.2 | CodeBLEU solved  94.3 unsolved  73.5 weighted  84.1
+inkling low            as is  BLEU solved  88.7 unsolved  67.9 weighted  78.5 | CodeBLEU solved  90.1 unsolved  68.8 weighted  79.6
+inkling low            retok  BLEU solved  90.9 unsolved  74.6 weighted  82.8 | CodeBLEU solved  91.0 unsolved  71.2 weighted  81.2
+inkling medium         as is  BLEU solved  87.0 unsolved  54.3 weighted  70.8 | CodeBLEU solved  88.0 unsolved  56.5 weighted  72.5
+inkling medium         retok  BLEU solved  91.5 unsolved  59.3 weighted  75.6 | CodeBLEU solved  90.4 unsolved  58.3 weighted  74.6
+nemotron-3-ultra       as is  BLEU solved  89.7 unsolved  62.9 weighted  76.5 | CodeBLEU solved  90.7 unsolved  65.5 weighted  78.3
+nemotron-3-ultra       retok  BLEU solved  92.5 unsolved  72.1 weighted  82.5 | CodeBLEU solved  93.0 unsolved  70.0 weighted  81.7
+CodeT5+ (published)    as is  BLEU solved  92.7 unsolved  58.8 weighted  76.0 | CodeBLEU solved  92.7 unsolved  59.3 weighted  76.2
+CodeT5+ (published)    retok  BLEU solved  94.5 unsolved  61.9 weighted  78.4 | CodeBLEU solved  93.7 unsolved  59.2 weighted  76.7

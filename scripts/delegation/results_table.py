@@ -6,6 +6,7 @@ usage: results_table.py   -> ~/delegation_exp/results_all.csv and results_all.md
 import csv
 import glob
 import json
+import sys
 from pathlib import Path
 
 H = Path.home(); EXP = H / "delegation_exp"
@@ -24,6 +25,8 @@ def components(path):
 
 
 def main():
+    if not (EXP / "batch_results.json").exists() or not (EXP / "agent_map.json").exists():
+        sys.exit("no registry of finished runs yet: register each run with its sub-agent id first (batch_report.py <run id> <agent id>), see the README, section 7")
     res = json.loads((EXP / "batch_results.json").read_text()); amap = json.loads((EXP / "agent_map.json").read_text())
     cache_f = EXP / "token_components.json"; cache = json.loads(cache_f.read_text()) if cache_f.exists() else {}
     for run, agent in amap.items():

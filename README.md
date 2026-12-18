@@ -1,165 +1,240 @@
-In this section will be described actions, that would allow to reproduce results for test case repair for Python dataset for fine-tuned and instruction-tuned models, as well as results for instruction-tuned models for Java dataset to correctly run this program python of a version 3.12 or higher is required.
+# PyTaRGET
 
-the most important class to do it is Eftt(encode, fine-tune, test), whole process was done in jupyter notebooks, here it was shown in blocks that were used, but with little adaptations it can be adapted to any interface.
-All code written below was completed in the order it is written, it is assumed that PyTaRGET is cloned 
-```
-git clone https://github.com/andkuzm/PyTaRGET.git 
-```
-and then it is necessary to install external packages, for that with the environment, in which the code will be run, it is necessary to move into the PyTaRGET directory (cd PyTaRGET) and run 
-```
-pip install -r requirements.txt
+Automated repair of broken **Python** unit tests with language models, and a comparison with the Java benchmark of the
+[TaRGet paper](https://arxiv.org/abs/2401.06765). A test breaks when the code it tests changes; the task is to repair the *test*.
+
+The repository covers everything from raw data to the numbers in the thesis:
+
+| stage | what it does | main entry points |
+|---|---|---|
+| **1. Mining** | finds broken → repaired Python tests in the history of GitHub projects | `repository_search/run_bands.py`, `repository_search/GitHubSearch.py` |
+| **2. Filtering** | removes near-duplicate and non-repair cases (16,914 → 14,090) | `data_processing/filter_cases.py` |
+| **3. Fine-tuning** | CodeT5+, PLBART, CodeGen on a commit-based split | `slurm/run_stage.py` |
+| **4. Prompting** | local models (vLLM) and OpenRouter models, with and without extra context | `data_processing/vllm_run.py`, `data_processing/openrouter_run.py`, `data_processing/context_ablation.py` |
+| **5. Evaluation** | EM, BLEU, CodeBLEU and *plausible repair* (the repaired test is executed), Python and Java | `data_processing/plausibility_test.py`, `data_processing/java_plausibility.py` |
+| **6. Agents** | a model with a shell repairs the test in an offline sandbox | `scripts/agent/` |
+| **7. Delegation** | a strong model hands test repair to a cheaper local model and checks it by running the tests | `scripts/delegation/` |
+
+**Step-by-step instructions for every experiment are in [`docs/REPRODUCE.md`](docs/REPRODUCE.md).** This page is the short version.
+Numbers and their provenance are in [`PIPELINE_NOTES.md`](PIPELINE_NOTES.md) and `docs/results/` (every result file names the script that produced it).
+
+## Requirements
+
+- Linux, Python **3.12 or newer**, `git`. A GPU for fine-tuning and local models (the thesis used cards with 80-141 GB; lower the batch size for less); mining and plausibility need only CPUs.
+- Mining, plausibility and the agents **clone third-party repositories and run their code and model-written code**. Run them in a disposable environment
+  (a container or a throw-away VM) and never with credentials in your environment.
+- The scripts use `$HOME` as the root for data and results; `docs/REPRODUCE.md` lists the directory layout. Everything is resumable: each command can be started again after an interruption.
+
+## Install
+
+Run all commands from the **PyTaRGET directory** unless a step says otherwise.
+
+```bash
+git clone https://github.com/andkuzm/PyTaRGET.git ~/PyTaRGET && cd ~/PyTaRGET
+./setup_venv.sh                    # creates ./venv (Python 3.12+), installs requirements.txt and tree-sitter==0.24.0
+source venv/bin/activate           # pip warns about a tree-sitter conflict: expected
 ```
 
-after that it is necessary to install an additional package:
-```
-pip install tree-sitter==0.24.0
-```
-when installing this package it is expected pip to raise a warning, since it is not compatible with some of the functions of other packages.
+Further environments (Java metrics, vLLM, agents) and the Java toolchain are described in
+[`docs/REPRODUCE.md`, section 1](docs/REPRODUCE.md#1-environments-and-downloads). Quick check of the installation (about 6 minutes, no GPU):
 
-If testing deepseek is desired then it is also necessary to install newest version of transformers directly from directory (as of 16.05.2025 pip install transformers does not install new enough version):
-```
-git clone https://github.com/HuggingFace/transformers.git
-cd transformers
-pip install -e .
+```bash
+python -m pytest -q --ignore=tests/test_find_repaired_cases_integration.py
 ```
 
-it is assumed before execution of the code, that the present working directory (pwd) is the one in which PyTaRGET folder is located.
+The ignored file runs the miner on real repositories (about 12 minutes, needs network).
 
-First step would allow to correctly import PyTaRGET packages. Most of the IDEs handle that without any additional tinkering, but jupyter notebooks require running this block before anything else:
+## The pipeline
+
+Set a few variables once. `$CSV` is the filtered dataset; `$OUT` receives the fine-tuning results.
+
+```bash
+export GITHUB_TOKEN=$(gh auth token)      # public read access is enough; never commit it
+export CSV=$HOME/filtered_cases.csv
+export OUT=$HOME/eval_results_perproject
 ```
-import sys
+
+### 1. Mine
+
+Hours to days; resumable; stop cleanly with Ctrl-C or `kill -INT`. To mine the same repositories as the thesis, add `--replay data/mining_start_points.txt` (see "The dataset").
+
+```bash
+cd ~ && PYTARGET_VERSION=v2 PYTARGET_REQUIRE_SOURCE_CHANGE=1 PYTARGET_ENV_FAILURE_LIMIT=10 PYTARGET_FILE_FAILURE_LIMIT=3 PYTARGET_MAX_PAIRS=100 \
+    python ~/PyTaRGET/repository_search/run_bands.py --workers 4 --size-start 1000
+# -> annotated_cases_<name>_<revision>.csv (the mined cases; called mined_cases.csv below), processed_repositories_<name>_<revision>.txt and a _funnel.csv, in the current directory
+```
+
+### 2. Filter
+
+Streams the file and never changes the input.
+
+```bash
+python data_processing/filter_cases.py ~/mined_cases.csv $CSV --cap 5 --steps same_pair_error_change_cap,environment_errors,non_repairs
+```
+
+### 3. Fine-tune and test (CodeT5+, PLBART, CodeGen)
+
+Encode → train → test; `slurm/run_stage.py` is a plain Python script, it only lives in that folder. Each stage can be started again after an interruption.
+
+```bash
+export SPLIT_MODE=per_project             # the TaRGet paper's split; `global` takes the oldest commits of the whole dataset
+for stage in encode train test; do python slurm/run_stage.py $stage --model codet5p; done    # also plbart, codegen
+# -> $OUT/codet5p/0.8/{splits/, checkpoint-best/, test_predictions.json (20 candidates per case), metrics.json (BLEU, CodeBLEU, EM)}
+```
+
+### 4. Prompt a model
+
+The prompt holds the broken test, the lines broken by the source change and the most relevant hunks of the source diff. Local models run with vLLM (a separate environment, see `docs/REPRODUCE.md` section 1), hosted models through OpenRouter.
+`--split-dir` is a directory with `splits/test.json`; the output directory gets `test_predictions.json`.
+
+```bash
+# local: 5 candidates per case
+python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_llm/qwen3coder --n 5
+python -m data_processing.vllm_run --model openai/gpt-oss-20b --reasoning-effort low --reindent --max-new-tokens 2048 --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_llm/gptoss20b --n 5
+
+# OpenRouter, free models (about 15 requests per minute; which models are free changes: see docs/REPRODUCE.md, section 9)
+python -m data_processing.openrouter_run --model nvidia/nemotron-3-ultra-550b-a55b:free --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_or/nemotron --n 1 --workers 3 --requests-per-minute 15 --sample 300 --seed 7
+# OpenRouter, paid models: explicit consent, the price (USD per 1M tokens) and a spending cap are required
+python -m data_processing.openrouter_run --model qwen/qwen3-coder --allow-paid --price-in 0.30 --price-out 1.00 --max-cost 2.0 --split-dir $OUT/codet5p/0.8 --out-dir ~/eval_paid/q3c --n 1 --workers 4
+```
+
+Extra context in the prompt, tested one source at a time: **B** the pytest output of the broken test, **C** definitions of the symbols in the broken lines, **BC** both. Build the context once, then pass it to either runner:
+
+```bash
+python -m data_processing.context_ablation build --split-dir ~/eval_results_perproject_llm/contrast300 --out ~/context.json --workdir /tmp/ablation       # a contrast subset (below); clones the projects partially, a few minutes
+python -m data_processing.vllm_run --model Qwen/Qwen3-Coder-30B-A3B-Instruct --split-dir ~/eval_results_perproject_llm/contrast300 --out-dir ~/eval_llm/qwen3coder_B --n 1 --context-variant B --context-file ~/context.json
+```
+
+To compare models on a few hundred cases that contain both easy and hard ones, `data_processing/build_contrast_subset.py` (Python) and `build_java_contrast_subset.py` (Java) draw a *contrast subset*: half the cases that at least one reference model solved, half that none solved. Scores on it are weighted by the real group sizes (`docs/REPRODUCE.md`, section 7).
+
+### 5. Evaluate
+
+Fine-tuning writes BLEU, CodeBLEU and EM to `metrics.json` (best of the 20 candidates, as in the TaRGet paper). Whether a repair *works* is measured by running it: the project is cloned at the repaired commit, the
+unmodified repaired test must pass (the control), then each candidate is swapped into the test and run with `pytest`; `--span-control` also runs the test with the repaired lines replaced by `pass`, so a test that passes anyway is not counted as a repair.
+
+```bash
+# fine-tuned models: reads $OUT/<model>/0.8/
+python -m data_processing.plausibility_test --results $OUT --models codet5p plbart codegen --workdir /tmp/plausibility --workers 4 --k 5 --span-control --out-name plausibility_v3.json
+# any prediction file (prompted models, agents)
+python -m data_processing.plausibility_test <dir>/splits/test.json <dir>/test_predictions.json --workdir /tmp/plaus --k 5 --workers 4 --span-control --out result.json
+python -m data_processing.plausibility_report --results $OUT          # plausible@1 / @5 / @k per model
+```
+
+Java (TaRBench): `python -m data_processing.java_plausibility --split-dir <dir> --predictions <dir>/test_predictions.json --out result.json --workdir /tmp/jplaus` runs Maven; Java BLEU and CodeBLEU need their own environment
+(`scripts/thesis_analysis/java_codebleu.py`, `docs/REPRODUCE.md` sections 1 and 10).
+
+### 6. Agents
+
+mini-SWE-agent (a bash-only agent) with a local model repairs one test per workspace. A workspace is the project at the repaired commit with the broken test restored and the history removed; the whole run happens in a private network
+namespace, so the agent cannot fetch the answer. For Python, all other tests changed by the same repair are reverted too, so they cannot be copied.
+
+```bash
+PYTHONPATH=. python scripts/agent/prepare_cases.py --split-dir <contrast dir> --root ~/agent_work --n 100 --sibling-safe        # workspaces and one virtualenv per project (needs network)
+# run scripts/agent/run_cases.py next to a vLLM server inside `unshare -rn` (the exact commands: docs/REPRODUCE.md, section 12), then
+PYTHONPATH=. python scripts/agent/score_layout.py <contrast dir> ~/agent_work ~/eval_agent/<run> ~/eval_agent_plaus/<run>      # then plausibility_test as above
+```
+
+Java: `scripts/agent/prepare_cases_java.py`, `warm_cases_java.py`, `run_cases_java.py` and `java_agent_score.py` do the same with Maven offline.
+
+### 7. Delegation
+
+Can a strong coding model save its own usage by handing test repair to a cheaper, local model, with test execution as the check? A **task** is a Java/Maven project at a commit whose main source was updated, with the *old* tests of the
+parent commit (they no longer compile or pass). Two arms repair it: **solo** (the strong model works alone with `tools/run_tests`) and **delegate** (the strong model calls `tools/repair`: it hands the failing test files to the local
+model, rolls back what does not help, runs the tests and reviews the result for weakened tests, and reads nothing further after an ACCEPT). `scripts/delegation/score_task.py` scores both the same way: the module must compile, every old test must still exist and pass,
+no test may have fewer assertions than in the real repair, and no source file or `pom.xml` may change.
+
+```bash
+# the delegate: Inkling-2-Mini with vLLM and mini-SWE-agent in a no-network namespace (commands: docs/REPRODUCE.md, section 13), then per task:
+python scripts/delegation/new_task.py fresh_exp4j fasseg/exp4j 377eb0cb913ee9445f8b3773b5368ee078140c74 1640d4f52d6a2d6297b1f35a4899148df96d417c   # a TaRBench commit pair: update, parent
+python scripts/delegation/launcher.py new-run fresh_exp4j solo 1                       # prepares a workspace and prompt.md for the solo arm
+python scripts/delegation/launcher.py new-run fresh_exp4j delegate 1 --strategy S6 --context auto --verify repair --delegate-model inkling-agent
+#   give each prompt.md to a fresh Claude Code sub-agent and note its token use
+python scripts/delegation/score_task.py <run workspace> <task dir>                     # strict score of a finished run
+PYTHONPATH=. ~/tarVenv/bin/python scripts/delegation/text_scores.py <run workspace> <task dir>      # EM / BLEU / CodeBLEU against the real repair (Java environment)
+python scripts/delegation/launcher.py finish-run <run id> --tokens N --tool-uses N --duration-s S   # scores the run and records the strong model's usage; `launcher.py status` lists all runs
+# token counts per run come from the sub-agent transcripts: register each run with its agent id, then build the table of all runs
+AGENT_TASKS_DIR=<folder with the sub-agents' task transcripts> python scripts/delegation/batch_report.py <run id> <agent id>
+python scripts/delegation/results_table.py                                             # all runs with tokens in and out, commits and scores
+```
+
+Design, tools and prompts: `docs/delegation_tools.md`, `docs/delegation_prompts/`, `docs/delegation_experiment_plan.md`; results of the runs: `docs/results/delegation_*.md`.
+
+## The dataset
+
+One row per repaired test, `|`-separated, with multiline fields (read it with the `csv` module, not `wc -l`):
+
+| column | content |
+|---|---|
+| `repository_name`, `relative_path`, `test_name` | where the test lives |
+| `broken_hash`, `repaired_hash` | the commit pair: the test is broken at `broken_hash` and repaired at `repaired_hash` |
+| `annotated_code` | the test and the source diff with special tokens (below) |
+| `outdated_test_log` | the pytest output of the broken test |
+| `broken_date`, `repaired_date` | commit dates (used for the chronological split) |
+
+Special tokens in `annotated_code`: `[<TESTCONTEXT>]…[</TESTCONTEXT>]` (the broken test), `[<BREAKAGE>]…[</BREAKAGE>]` (lines broken by the source change),
+`[<REPAIRCONTEXT>]…[</REPAIRCONTEXT>]` with `[<HUNK>]…[</HUNK>]` (the source diff), `[<REPAIREDTEST>]…[</REPAIREDTEST>]` (the target).
+
+**Get the dataset.** The mined cases are released as `annotated_cases_v2_pr59_public.zip`: **16,914** cases from 477 repositories, with the machine's paths and secret-looking strings scrubbed (`sha256sum -c annotated_cases_v2_pr59_public.zip.sha256`).
+The experiments use the **14,090** cases that remain after filtering, so filter the released file once:
+
+```bash
+unzip annotated_cases_v2_pr59_public.zip                          # annotated_cases_v2_pr59_public.csv and its scrub report
+ln -s $PWD/annotated_cases_v2_pr59_public.csv ~/mined_cases.csv   # the name the commands in this README use
+python data_processing/filter_cases.py ~/mined_cases.csv ~/filtered_cases.csv --cap 5 --steps same_pair_error_change_cap,environment_errors,non_repairs
+# the report must end with: Chain: 16914 -> same_pair_error_change_cap: 14414 -> environment_errors: 14363 -> non_repairs: 14090
+```
+
+The three steps cap the cases that one source change produces in many tests (5 per identical change), drop failures caused by the machine (a missing module, the network) and drop "repairs" that only disable or delete the test.
+Do not change the order of `--steps` or the cap: they give the 14,090 cases of the experiments (and `compare_cases.py` can check the result against another file).
+
+Sizes of the dataset used in the thesis: **16,914** mined cases, **14,090** after filtering. A new GitHub search returns other repositories
+(the search results and the repositories change over time), so a fresh mining run gives a similar but different dataset. To mine the same repositories from the same commits,
+`data/mining_start_points.txt` lists the 476 repositories of the dataset with the commit each was started from, and `python repository_search/run_bands.py --replay data/mining_start_points.txt` processes exactly those
+(step 2 of `docs/REPRODUCE.md`; `data_processing/compare_cases.py` compares the result with the dataset). Dependencies are installed as they are today and tests can be flaky, so a replay is expected to be very close, not guaranteed identical
+(a test replay of one small repository gave the same 7 cases). The numbers in `docs/results/` are reproduced from the dataset files.
+
+If you need to share the dataset, a scrubbing script is available to scrub any sensitive information: it replaces the paths of the machine that mined it in the pytest logs and every string that looks like an access
+token or a private key (the cases include third-party code that contains example keys), and writes a report of every replacement:
+
+```bash
+python data_processing/scrub_cases.py mined_cases.csv mined_cases_public.csv
+python data_processing/zip_dataset.py mined_cases_public.zip mined_cases_public.csv mined_cases_public.csv.scrub_report.json   # + .sha256
+```
+
+The split is **by commit and in time**: no commit is in two sets. `--split-mode global` takes the oldest commits of the whole dataset for training;
+`--split-mode per_project` (used for the comparison with TaRGet) takes the older commits of every project. Details: `docs/REPRODUCE.md` section 4.
+
+## Using the code from Python
+
+The command-line stages call the `Eftt` class (encode, fine-tune, test), which you can also use in a notebook or script.
+Imports are resolved from the repository root, so start Python in the PyTaRGET directory (or put it on `sys.path`):
+
+```python
 from pathlib import Path
-
-%cd PyTaRGET
-project_root = Path().resolve()
-if str(project_root) not in sys.path:
-    sys.path.insert(0, str(project_root))
-%cd data_processing
-project_root = Path().resolve()
-if str(project_root) not in sys.path:
-    sys.path.insert(0, str(project_root))
-%cd CodeBLEU
-project_root = Path().resolve()
-if str(project_root) not in sys.path:
-    sys.path.insert(0, str(project_root))
-%cd ..
-%cd jCodeBLEU
-project_root = Path().resolve()
-if str(project_root) not in sys.path:
-    sys.path.insert(0, str(project_root))
-%cd ..
-%cd ..
-```
-**Fine-tuned models**
-
-Then this code can be run to create Instance of Eftt class assuming that dataset with annotated cases is located at the root of PyTaRGET directory:
-
-```
 from data_processing.encode_tune_test import Eftt
-annotated_cases_path = Path("annotated_cases.csv")
-out_path = Path("data_processing/results")
-model = "codet5p"
-train_size = 0.8
-beam_size = 20
-experiment = Eftt(annotated_cases_path, out_path, model, train_size, beam_size, hftoken=None, batch_size=1, java=False)
+
+experiment = Eftt(Path("annotated_cases.csv"), Path("results"), "codet5p", 0.8, 20, hftoken=None, batch_size=8, java=False)
+experiment.encode(); experiment.train(); experiment.validate()      # codet5p | plbart | codegen
 ```
-(Possible values for the model parameter out of fine-tuned models are: codet5p, plbart, codegen)
-this way Eftt class will be created, in this instance it can be used to encode the prepare and encode dataset for codet5p model, in which training and validation sets will have size of 80% of the whole dataset, and test dataset will be of the size of remaining 20%, datasets will be created in a directory in PyTaRGET/data_processing/results/0.8. and to do it it is necessary to run:```experiment.encode()``` command.
 
-After the datasets are ready, fine tuning can be performed for the modelduring fine-tuning batch_size parameter will be used to determine size of batches, higher value will speed up the process but require more video random access memory (VRAM). This process can be started using: ```experiment.train()``` command.
+Instruction-tuned models (`qwen`, `qwen3`, `deepseek`, `gemma`) can be run with `Eftt.validate_llm()`; the vLLM and OpenRouter runners above are the maintained way for the thesis experiments.
+For Java the string `"ref"` as train size selects the Java prompt and the Java metrics; the BLEU and CodeBLEU printed by `validate_llm()` are the Python versions, so do not report them for Java.
 
-Finally to test the model ```experiment.validate()``` can be used. it will take checkpoint of the models created during training, make predictions with it on the test set, and then get BLEU, CodeBLEU and Exact Match metrics for the predictions. For validation of fine-tuned models beam_size parameter will be used, it determines how many predictions will be made for every target, higher values require more VRAM.
+## Repository map
 
-If it is required to get metrics from the predictions make this can be used: ```experiment.get_metrics()```, under the assumption that the file with predictions the model made is not moved, nor renamed. Besides BLEU, CodeBLEU and Exact Match (EM) it reports an indentation-normalized EM, which ignores trailing whitespace and the margin shared by all lines of a repair but still requires identical relative indentation (tabs are not converted to spaces); the same applies to ```get_metrics_llm()```.
-
-**Instruction-tuned models**
-
-To test Instruction-tuned models it is again necessary to create Eftt instance first:
 ```
-from data_processing.encode_tune_test import Eftt
-annotated_cases_path = Path("annotated_cases.csv")
-out_path = Path("data_processing/results")
-model = "qwen"
-train_size = 0.0
-beam_size = 5
-experiment = Eftt(annotated_cases_path, out_path, model, train_size, beam_size, hftoken=None, batch_size=1, java=False)
+repository_search/   mining: GitHubSearch.py (search), run_bands.py (size bands), main_repository_miner.py, repository_actions.py (checkout, run tests, annotate)
+data_processing/     encoding and splits (encode.py, encode_tune_test.py), training and testing (train.py, test.py, llm_test.py), metrics (CodeBLEU/, jCodeBLEU/),
+                     plausibility (plausibility_test.py, java_plausibility.py), subsets (build_*_subset.py), context ablation, agent workspaces
+slurm/               run_stage.py (the command-line entry for one fine-tuning stage) and batch scripts for Slurm clusters (optional)
+scripts/agent/       agent runs in an offline sandbox (mini-SWE-agent)
+scripts/delegation/  delegation experiment: tasks, tools, scoring
+scripts/thesis_analysis/  report scripts that write docs/results/*
+tests/               pytest suite (about 485 tests; tests/data/tiny_cases.csv is a 28-case fixture)
+docs/                REPRODUCE.md, plans, results/
 ```
-(Possible values for the model parameter out of fine-tuned models are: qwen, qwen3, deepseek and gemma)
-Here HuggingFace is required to be passed as hftoken parameter, for gemma token should belong to an account with access to it.
-Encoding once again should be done with ```experiment.encode()```, which will again create three datasets, but the only one important for instruction-tuned models is test dataset, so train_fraction parameter can simple be used to determine proportion of the dataset that would be used for testing (1-train_fraction).
 
-After encoding is done testing can be started, for that ```experiment.validate_llm()``` should be used, it will load chosen model, tokenize inputs, insert instructions and pass it to the model, then it will append predictions it gave to the results file, fine-tuned models create file with instructions only after the whole dataset is tested, instruction-tuned models append them as they are produced, so validation can be divided into several sessions. Decoding can be changed with the generation parameter, e.g. ```experiment.validate_llm(generation={"do_sample": False})``` for plain beam search (default is beam search with sampling at temperature 1.5; other keys: num_beams, num_return_sequences, temperature, seed).
+## Reference
 
-If it is required to get metrics from the predictions make this can be used: ```experiment.get_metrics_llm()```, under the assumption that the file with predictions the model made is not moved, nor renamed.
-
-**Java Instruction-tuned models**
-
-To test Instruction-tuned models on java dataset first it is necessary to have any of the .json files, that were created after encoding process  was completed as it is described in this project: https://github.com/Ahmadreza-SY/TaRGET/tree/master?tab=readme-ov-file#test-case-repair-data-collection
-
-After the file is created. it should be brought into the form that is necessary for our project, by creating any instance of the Eftt class and running ```eftt_instance.reannotate("Path/to/annotated_java_dataset.json")``` this would create reannotated file named test.json in data_processing/results/model_name/train_fraction folder. this file then should be moved into splits folder, so in the end its location from root folder should be data_processing/results/model_name/train_fraction/splits/test.json
-
-now that we have the annotated java dataset, we can move to evaluation of the Instruction-tuned LLM for this dataset. But before it, right now the program determines whether the passed dataset is that in java language or python by the name of train_fraction parameter, if testing with java code, train_fraction parameter passed with Eftt creation should be "ref" for prompt to be correct, so actual location of the java dataset file should be data_processing/results/model_name/ref/splits/test.json. If for any reason other name is desired, it has to be changed in every place that checks for "ref": in llm_test.py the if statement in build_prompt (selects the Java prompt) and the one in __init__ of Tester_llm (only prints that the Java prompt is used), and in encode_tune_test.py the is_java line of get_metrics_llm (selects the Java metrics).
-Then to test The model it is necessary to just run it the same way that it was previously done, i.e.:
-```
-from data_processing.encode_tune_test import Eftt
-annotated_cases_path = Path("annotated_cases.csv")
-out_path = Path("data_processing/results")
-model = "qwen"
-train_size = "ref"
-beam_size = 5
-experiment = Eftt(annotated_cases_path, out_path, model, train_size, beam_size, hftoken="HuggingFace token", batch_size=1, java=False)
-experiment.validate_llm()
-```
-for qwen model
-
-Note: the BLEU and CodeBLEU printed at the end of this run are computed with the **Python** versions (validate_llm() always passes is_java=False), so they are not the Java scores. Get the Java scores with the steps below.
-
-But codebleu metrics will not work correctly for java target-to-prediction, to solve this problem the way that was used in the referenced project was used for this one, but it requires additional actions, for that - after the desired number of predictions is made it is necessary to:
-1. Create a virtual environment as it was instructed in https://github.com/Ahmadreza-SY/TaRGET/tree/master?tab=readme-ov-file#test-case-repair-data-collection, or use the existing one, if Java dataset encoding process was completed with it.
-2. Install all packages into that environment as it was instructed in the referenced project if new environment was created during first step.
-3. With this environment, again create the same Eftt that was used to make predictions. The Java versions of BLEU and CodeBLEU are chosen by get_metrics_llm() because train_size is "ref"; the java parameter does not choose them. java=True only makes the constructor skip loading the model's tokenizer, which computing the metrics does not need, i.e.:
-```
-from data_processing.encode_tune_test import Eftt
-annotated_cases_path = Path("annotated_cases.csv")
-out_path = Path("data_processing/results")
-model = "qwen"
-train_size = "ref"
-beam_size = 5
-experiment = Eftt(annotated_cases_path, out_path, model, train_size, beam_size, hftoken="HuggingFace token", batch_size=1, java=True)
-```
-4. Run with this instance ```experiment.get_metrics_llm()```. Because train_size is "ref", BLEU and CodeBLEU take the specifics of the Java language into account. 
-
-**Reproduction**
-
-To reproduce the processes using methods described previously, results.zip file that is located in data_processing folder should be extracted into the same folder, afterwards one can run fine-tuning on models suitable for it right away on 0.4, 0.6 or 0.8 train_fractions and afterwards run validation process with the methods that vere previously described. to get exactly the same results, it is necessary to use beam_size=20, and epochs and early early stop necessary are hard coded into the train.py file. encoding process can also be completed, but if encoding process is done, by default test dataset will have the size of 1-train_fraction, while the preuploaded results have it uniform 0.2, smallest out of tested, so unless it is manually swapped to 0.2 test.json file, only when passing 0.8 as train_fraction parameter will the same exact results be received.
-
-For instruction-tuned models, there is a ref results, where an already reannotated and reduced test.json file for Java dataset is located, so for ref only ```.validate_llm()``` should be done, and the only other train_fraction used is 0.0, which conversively means test.json is the whole Python dataset. Predictions with which the metrics referred to in the paper were received are in data_processing/results/model_name/train_fraction/model_name_llm_test_predictions.json file. It is important to notice that instruction-tuned LLMs do not have random_seed parameter, or its analog, and thus when generating predictions receiving the same results is highly unlikely, but the ones that are present in the compressed results can be validated, and evaluated with ```.get_metrics_llm()``` ,method as described previously.
-
-**Plausibility of the repairs**
-
-To check whether predicted repairs actually pass, ```experiment.plausibility(workdir="plausibility", k=5)``` swaps each of the top-k predictions into the real test at the repaired commit and runs that test with pytest (see data_processing/plausibility_test.py, the same can be run from the command line). Cases whose reference repair cannot be located in the test, or for which the unmodified repaired test does not pass in the fresh environment, are reported separately and not counted. It clones the dataset repositories and executes their code and the generated code, so it should be run in a disposable environment.
-
-**Python dataset collection**
-
-Dataset collection is done by running GitHubSearch.py directly from any directory:
-```
-python repository_search/GitHubSearch.py
-```
-It will ask for a GitHub token (needs public read access) and a version name. The version name is used to name all output files, for example with version name "v1":
-- `annotated_cases_v1.csv` — the collected dataset, written to the current directory
-- `processed_repositories_v1.txt` — list of already-processed repositories, also in the current directory
-- `repos_v1/` — temporary directory where repositories are cloned during processing
-
-If those files already exist the run resumes from where it left off, skipping repositories that were already processed.
-
-The dataset is pipe-separated with the columns `repository_name`, `annotated_code`, `relative_path`, `broken_hash`, `repaired_hash`, `outdated_test_log`, `test_name`, `broken_date` and `repaired_date`. When `broken_date` is present the encoder splits train and test chronologically. Datasets collected with revisions up to `pr57` lack the last three columns and have one extra leading space on every unchanged line of the test (a unified-diff prefix that was not stripped); `python -m data_processing.clean_annotated_cases old.csv clean.csv` removes that space and `python -m data_processing.commit_dates clean.csv dated.csv --token <GITHUB_TOKEN>` adds `broken_date`.
-
-Right now the tool will search through up to a thousand repositories per query (there are 3 queries for different licenses), sorted by stars, so up to 3000 total. If it is desired to process more, the easiest way is to set tighter size boundaries by passing smaller `size_start`/`size_end` values to `find_and_process_repositories` and running multiple passes. The parameters and their defaults are in `GitHubSearch.py` on line 197.
-
-The `processed_repositories_{version}.txt` file acts as a blacklist: entries in the format `repository_owner/repository_name|latest_commit_hash` prevent the same repository from being processed twice. It also guards against repositories that could break installed packages — to run pytest inside each repository a subprocess is used, and to resolve imports in that subprocess every repository is installed with `pip install -e .`, which can occasionally corrupt packages in the outer environment. Repositories known to cause this can be added to the file manually.
-
-Every case is annotated and saved as soon as it is found, and the file also records how far an unfinished repository got. While a repository is being processed its line has a third field, `repository_owner/repository_name|start_commit|child_commit:parent_commit`, naming the last commit pair that was completely processed, and which is rewritten after every finished pair. If the run is interrupted (for example by the 90 minute limit per repository, or by stopping the searcher), the next run continues unfinished repositories first, walking the history from `start_commit` again and continuing after the recorded commit without saving any case twice. When a repository is finished the line shrinks to `repository_owner/repository_name|start_commit`. A repository whose last attempt made no progress is closed instead of being retried forever.
-
-The whole history of a repository is searched, with no cap on the number of commits. The pairs of commits to examine (every commit and each of its parents, where either touches a test file) are planned up front with two git commands and then processed in an order that reaches every part of the history early: the history is cut into ten equal parts by position, inside a part the pairs where test and source files changed most in the same commit come first, and the parts are interleaved, newest first. A run that is stopped, killed or limited has therefore looked at the beginning, the middle and the end alike. Two optional limits are read from the environment: `PYTARGET_MAX_PAIRS=<n>` looks at no more than n planned pairs per run of a repository (the repository is then considered done), and `PYTARGET_REQUIRE_SOURCE_CHANGE=1` skips pairs whose commit changes no non-test `.py` file. Large repositories can now take more than one run, since every run continues where the previous one stopped.
-
-Several repositories can be processed at the same time. The searcher normally asks for a token and a version name, but these environment variables skip the prompts and configure a run: `GITHUB_TOKEN`, `PYTARGET_VERSION`, `PYTARGET_WORKERS` (repositories processed at the same time, default 1; each worker has its own clone directory `repos_<run>/slot<k>`, its own virtual environment and its own process group, so a time limit or Ctrl-C also kills the miner and the tests below it), `PYTARGET_MAX_REPOS` (stop after this many repositories), `PYTARGET_STARS`, and `PYTARGET_SIZE_START` / `PYTARGET_SIZE_END` (the repository size window in KB). A repository that cannot be installed with pip (no packaging files, several top-level packages) is still searched, since its tests import the checked-out source from the repository root; `PYTARGET_REQUIRE_INSTALL=1` skips such repositories instead. Every worker runs the repository's own tests, so use no more workers than the processor cores you were given, and do not run it on a login node. Next to the dataset the miner writes `annotated_cases_<run>_funnel.csv`; `python data_processing/funnel_report.py annotated_cases_<run>_funnel.csv` sums it into a table per tenth of the history, with how the repositories ended and where pairs and cases were lost; with `--repos` it prints one line per repository instead, with its main reason for losing tests.
+This work compares against: A. S. Yaraghi, D. Holden, N. Kahani, L. Briand, *Automated Test Case Repair Using Language Models*, IEEE Transactions on Software Engineering 51(4), 2025
+([arXiv:2401.06765](https://arxiv.org/abs/2401.06765)); the Java benchmark TaRBench and the authors' published predictions are used in `docs/REPRODUCE.md`, step 10.
