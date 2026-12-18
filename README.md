@@ -174,7 +174,7 @@ One row per repaired test, `|`-separated, with multiline fields (read it with th
 Special tokens in `annotated_code`: `[<TESTCONTEXT>]…[</TESTCONTEXT>]` (the broken test), `[<BREAKAGE>]…[</BREAKAGE>]` (lines broken by the source change),
 `[<REPAIRCONTEXT>]…[</REPAIRCONTEXT>]` with `[<HUNK>]…[</HUNK>]` (the source diff), `[<REPAIREDTEST>]…[</REPAIREDTEST>]` (the target).
 
-**Get the dataset.** The mined cases are released as `annotated_cases_v2_pr59_public.zip`: **16,914** cases from 477 repositories, with the machine's paths and secret-looking strings scrubbed (`sha256sum -c annotated_cases_v2_pr59_public.zip.sha256`).
+**Get the dataset.** The mined cases are released on [Zenodo](https://zenodo.org/records/25383546) as `annotated_cases_v2_pr59_public.zip`: **16,914** cases from 477 repositories, with the machine's paths and secret-looking strings scrubbed.
 The experiments use the **14,090** cases that remain after filtering, so filter the released file once:
 
 ```bash

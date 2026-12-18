@@ -131,7 +131,7 @@ dozens of tests that one edit repairs: 16,914 → 14,414); `environment_errors` 
 
 Check: the chain printed in the report must read `16914 -> 14414 -> 14363 -> 14090`.
 
-**Starting from the released file.** The mined cases are published as `annotated_cases_v2_pr59_public.zip` (scrubbed, see 3b); skip step 2, unzip it, link the CSV as `~/mined_cases.csv` and run the command above.
+**Starting from the released file.** The mined cases are published on [Zenodo](https://zenodo.org/records/25383546) as `annotated_cases_v2_pr59_public.zip` (scrubbed, see 3b); skip step 2, unzip it, link the CSV as `~/mined_cases.csv` and run the command above.
 It gives exactly the chain above, and the same cases as the unscrubbed file (checked with `data_processing/compare_cases.py`: no case in one file but not the other).
 
 ### 3b. Make a copy that can be shared
